@@ -1,0 +1,195 @@
+"use client";
+
+import Link from "next/link";
+import { Editor, type JSONContent } from "@tiptap/core";
+import { Bold, Italic, List, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { discard, save } from "./actions";
+import { extensions, questions, question, type Question } from "./document";
+import type { Version } from "./store";
+
+type Draft = Version & { title: string; content: string };
+
+export default function DraftEditor({ draft }: { draft: Draft }) {
+  const mount = useRef<HTMLDivElement>(null);
+  const editor = useRef<Editor | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [editing, setEditing] = useState<Question>();
+  const [items, setItems] = useState(() => questions(JSON.parse(draft.content)));
+  const [active, setActive] = useState("");
+  const [status, setStatus] = useState("已保存");
+  const [locked, setLocked] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const version = useRef<Version>({ id: draft.id, topicId: draft.topicId, revision: draft.revision });
+  const flush = useRef<() => Promise<boolean>>(async () => true);
+  const current = items.find(q => q.id === active) ?? items[0];
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let pending: JSONContent | undefined;
+    let writing: Promise<boolean> | undefined;
+    let conflict = false;
+
+    async function drain() {
+      while (pending) {
+        const snapshot = pending;
+        setStatus("保存中…");
+        try {
+          const revision = await save(version.current, JSON.stringify(snapshot));
+          if (revision === null) {
+            conflict = true;
+            setStatus("版本冲突");
+            return false;
+          }
+          version.current.revision = revision;
+          if (pending === snapshot) pending = undefined;
+        } catch {
+          setStatus("保存失败");
+          return false;
+        }
+      }
+      setStatus("已保存");
+      return true;
+    }
+
+    function commit() {
+      clearTimeout(timer);
+      if (conflict) return Promise.resolve(false);
+      writing ??= drain().finally(() => { writing = undefined; });
+      return writing;
+    }
+    flush.current = commit;
+
+    const instance = new Editor({
+      element: mount.current!, extensions, content: JSON.parse(draft.content),
+      editorProps: { attributes: { role: "textbox", "aria-label": "编辑板", "aria-multiline": "true" } },
+      onUpdate({ editor }) {
+        pending = editor.getJSON();
+        setItems(questions(pending));
+        if (conflict) return;
+        setStatus("待保存");
+        clearTimeout(timer);
+        timer = setTimeout(commit, 2000);
+      },
+    });
+    editor.current = instance;
+
+    function guard(e: BeforeUnloadEvent) {
+      if (pending) e.preventDefault();
+    }
+    async function navigate(e: MouseEvent) {
+      const link = (e.target as Element).closest("a");
+      const create = (e.target as Element).closest<HTMLButtonElement>("button.new");
+      if (!pending || (!link && !create) || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (await commit()) {
+        if (link) window.location.assign(link.href);
+        else create?.click();
+      }
+    }
+    window.addEventListener("beforeunload", guard);
+    document.addEventListener("click", navigate, true);
+    return () => {
+      clearTimeout(timer);
+      instance.destroy();
+      window.removeEventListener("beforeunload", guard);
+      document.removeEventListener("click", navigate, true);
+    };
+  }, [draft.content]);
+
+  function edit(q?: Question) {
+    setEditing(q);
+    if (!q) dialog.current?.querySelector("form")?.reset();
+    setInvalid(false);
+    dialog.current?.showModal();
+  }
+
+  function select(id: string) {
+    setActive(id);
+    document.getElementById("q-" + id)?.scrollIntoView({ block: "nearest" });
+  }
+
+  function apply(form: FormData) {
+    const instance = editor.current!;
+    const result = question.safeParse({
+      id: editing?.id ?? crypto.randomUUID(),
+      title: form.get("title"), direction: form.get("direction"),
+      keywords: [...new Set(String(form.get("keywords")).split(/[、，,]/).map(s => s.trim()).filter(Boolean))],
+    });
+    if (!result.success) return setInvalid(true);
+    const q = result.data;
+    if (editing) {
+      const tr = instance.state.tr;
+      instance.state.doc.descendants((node, pos) => {
+        if (node.type.name === "question" && node.attrs.id === q.id) tr.setNodeMarkup(pos, undefined, q);
+      });
+      instance.view.dispatch(tr);
+    } else {
+      instance.commands.insertContentAt(instance.state.doc.content.size, [
+        { type: "question", attrs: q }, { type: "paragraph" },
+      ]);
+    }
+    dialog.current?.close();
+    select(q.id);
+    if (!editing) instance.commands.focus("end");
+  }
+
+  async function remove() {
+    if (!window.confirm("确定删除这份草稿？文字将无法恢复，选题收藏会保留。")) return;
+    setLocked(true);
+    editor.current?.setEditable(false, false);
+    try {
+      if (await flush.current()) {
+        if (await discard(version.current)) return window.location.replace("/?view=drafts");
+        setStatus("版本冲突");
+      }
+    } catch {
+      setStatus("删除失败");
+    }
+    editor.current?.setEditable(true, false);
+    setLocked(false);
+  }
+
+  return <div className="draft">
+    <div className="row">
+      <Link prefetch={false} href="/?view=drafts">← 全部草稿</Link>
+      <button disabled={locked} onClick={remove}><Trash2 size={15}/>删除草稿</button>
+    </div>
+    <h1>{draft.title}</h1>
+    <div className="tools">
+      {items.map((q, i) => <button key={q.id} title={q.title}
+        aria-pressed={q === current} onClick={() => select(q.id)}>
+        {i + 1} · {q.direction || q.title.slice(0, 12)}
+      </button>)}
+      <button disabled={locked} onClick={() => edit()}><Plus size={16}/>添加问题</button>
+    </div>
+    {current && <div className="context">
+      <div><strong>{current.title}</strong><p>检索词　{current.keywords.join(" · ") || "暂未填写"}</p></div>
+      <button disabled={locked} onClick={() => edit(current)}><Pencil size={14}/>修改问题</button>
+    </div>}
+    <div className="row toolbar">
+      <strong>编辑板</strong>
+      <button aria-label="加粗" onClick={() => editor.current?.chain().focus().toggleBold().run()}><Bold size={16}/></button>
+      <button aria-label="斜体" onClick={() => editor.current?.chain().focus().toggleItalic().run()}><Italic size={16}/></button>
+      <button aria-label="列表" onClick={() => editor.current?.chain().focus().toggleBulletList().run()}><List size={16}/></button>
+      <button aria-label="撤销" onClick={() => editor.current?.chain().focus().undo().run()}><Undo2 size={16}/></button>
+      <small role="status">{status}</small>
+    </div>
+    {status === "保存失败" && <p role="alert">内容仍在本页。<button onClick={() => flush.current()}>重试保存</button></p>}
+    {status === "版本冲突" && <p role="alert">另一处修改了这份草稿。请先复制本页内容，再刷新查看最新版本。
+      <button onClick={() => navigator.clipboard.writeText(editor.current!.getText())}>复制本页文字</button></p>}
+    <div className="sheet" ref={mount}/>
+    <dialog ref={dialog} aria-label="研究问题">
+      <form key={editing?.id ?? "new"} onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>
+        <h2>{editing ? "修改问题" : "添加问题"}</h2>
+        <label>研究问题<input name="title" required maxLength={200} defaultValue={editing?.title} placeholder="你想弄清楚什么？"/></label>
+        <label>研究方向<input name="direction" maxLength={50} defaultValue={editing?.direction} placeholder="例如，心理学"/></label>
+        <label>检索词<input name="keywords" defaultValue={editing?.keywords.join("、")} placeholder="用顿号或逗号分隔"/></label>
+        {invalid && <p role="alert">请填写问题，检索词最多 30 个，每个不超过 80 字。</p>}
+        <div className="buttons"><button type="button" onClick={() => dialog.current?.close()}>取消</button>
+          <button className="primary">确认</button></div>
+      </form>
+    </dialog>
+  </div>;
+}

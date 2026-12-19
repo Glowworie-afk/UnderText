@@ -119,8 +119,9 @@ CREATE INDEX idx_material_usage ON article_materials(material_id, article_id);
 
 |位置|写入和读取规则|
 |---|---|
-|topics.external_key|优先采用稳定的平台 ID，缺失时用规范化链接。自拟选题生成本地 UUID。刷新按来源和键更新，不覆盖手动收藏。|
+|topics.external_key|优先采用稳定的平台 ID，缺失时用规范化链接。自拟选题以标题去除首尾空白、合并连续空白并做 NFC 规范化后的文本为键，同名恢复原稿。刷新按来源和键更新，不覆盖手动收藏。|
 |topics.last_seen_at|最近实际观察到上榜的时间。缓存重读不更新。rank 只存最近一次排名，未知留空。|
+|articles.id|创建稿件时分配正的 48 位随机整数，避免 SQLite 删除后自动重用旧稿 ID，旧标签页不能误写同题新稿。|
 |articles.status|draft 为工作区草稿，editing 为最近编辑的正文，archived 为归档未发布，published 为归档已发布。归档列表只查后两种。|
 |articles.content|编辑板和正文共用一份富文本文档。问题标题带稳定的 questionId，用户文字直接保存在段落里，引用节点用 materialId 指向素材。无需复制正文或保留独立大纲。|
 |articles.research_context|保留已确认问题的标识、方向、检索词，以及可选背景和来源。标题文本以文档为准。未选问题、候选书、推荐批次、时间筛选和目标文章不落库。|
