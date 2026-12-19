@@ -54,6 +54,7 @@ CREATE TABLE topics (
   title TEXT NOT NULL,
   url TEXT,
   rank INTEGER CHECK (rank > 0),
+  detail TEXT,
   source_published_at INTEGER,
   first_seen_at INTEGER NOT NULL,
   last_seen_at INTEGER NOT NULL CHECK (last_seen_at >= first_seen_at),
@@ -175,11 +176,11 @@ WHERE id = :id AND status = 'draft' AND revision = :expected;
 
 ## 4. 清理与索引
 
-应用启动或刷新榜单时计算 cutoff = 当前 UTC 秒数 − 259200。热榜只显示非手动来源且 last_seen_at 大于等于 cutoff 的记录。刚好 72 小时仍显示。过期后即使原记录保留，也从热榜隐藏。小红书近 7 天高赞筛选属于后续独立需求。
+打开热点发现或刷新榜单时计算 cutoff = 当前 UTC 秒数 − 259200。热榜只显示非手动来源且 last_seen_at 大于等于 cutoff 的记录。刚好 72 小时仍显示。过期后即使原记录保留，也从热榜隐藏。手动笔记来源为 xiaohongshu，不受榜单时限影响。detail 存放来源提供的摘要、检索词或影片资料。小红书近 7 天高赞筛选属于后续独立需求。
 
 ```sql
 DELETE FROM topics
-WHERE source <> 'manual'
+WHERE source IN ('zhihu', 'bilibili', 'douban')
   AND last_seen_at < :cutoff
   AND is_favorite = 0
   AND NOT EXISTS (SELECT 1 FROM articles WHERE articles.topic_id = topics.id);

@@ -10,7 +10,7 @@ export default function NewTopic() {
   const [error, submit, pending] = useActionState(async (_: string, form: FormData) => {
     const result = await begin(form);
     if (typeof result === "string") return result;
-    window.location.assign("/?view=drafts&id=" + result.id);
+    window.location.replace("/?view=drafts&id=" + result.id);
     return "";
   }, "");
   return <>

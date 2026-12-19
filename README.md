@@ -2,7 +2,13 @@
 
 A local-first Chinese writing workspace for researching a topic, collecting reading highlights, and drafting articles.
 
-**M1 · Local drafts.** Choose 自定义选题 to create a topic or resume a matching draft. Open 写作工作区 to switch drafts. Add research questions, directions, and keywords above the shared rich-text editor. Edits save locally after two seconds of inactivity. If a conflict occurs, copy the current text before refreshing. Article conversion, live sources, and AI recommendations are planned. The [UI prototypes](docs/UI_DESIGN.md) illustrate the intended workflow with synthetic data.
+**M3 · Topic discovery.** 热点发现 groups observed Bilibili searches and recent Douban films. Search titles, switch between 24, 48 and 72 hours, or add a Xiaohongshu note manually. 选题收藏 saves a topic without creating a draft. 选题并找书 opens the associated manuscript. Book recommendations are planned for a later milestone.
+
+While discovery is open, the browser checks on entry and hourly. The server limits manual requests to once per source every two minutes per process. Time labels reflect collection, not publication. Missing intervals cannot be backfilled. Automatic cleanup excludes bookmarks, linked topics and manual notes. The adapters use the [NewsNow](https://github.com/ourongxing/newsnow/tree/a9e1fc0/server/sources) source mappings under its [MIT license](docs/NEWSNOW-LICENSE.txt). Third-party services may be unavailable or change independently.
+
+Set `UNDERTEXT_OFFLINE=1` in .env.local and restart to disable all feed requests. Zhihu is disabled by default. Only set `UNDERTEXT_ZHIHU=1` after verifying permitted, no-cost access. No account credentials are required by the adapters.
+
+**Local writing and archives.** Choose 自定义选题 to create a topic or resume a matching draft. Open 写作工作区 to switch drafts. Add research questions, directions, and keywords above the shared rich-text editor. Edits save locally after two seconds of inactivity. If a conflict occurs, copy the current text before refreshing. Choose 保存为文章 to continue the same manuscript in 最近编辑. Edit the title and body, then choose 保存并归档 to move it to 归档 → 未发布. Archived articles remain editable. Marking an article 已发布 only updates the local record. The [UI prototypes](docs/UI_DESIGN.md) illustrate the intended workflow with synthetic data.
 
 ## Local development
 
@@ -21,6 +27,7 @@ The first page request creates `data/undertext.sqlite` and applies pending migra
 ## Verification
 
 - `npm run check` runs TypeScript, ESLint, Vitest, and a production build. CI runs the same command after a clean install.
+- After a production build, run `npx playwright install chromium` once and `npm run test:e2e` to test the writing workflow on port 3187 with a separate database.
 - `npm test` uses disposable SQLite files in the system temporary directory.
 - `npm run build` followed by `npm start` serves the production build on loopback.
 - After changing [the schema](lib/db/schema.ts), run `npm run db:generate -- --name=describe_change`. Review and version the generated SQL and metadata together. Back up personal data before applying changes.

@@ -1,47 +1,53 @@
+import Link from "next/link";
+import Discovery from "./discovery/discovery";
+import { listTopics } from "../features/discovery/store";
+import ArchiveToggle from "./archive-toggle";
 import DraftEditor from "./drafts/editor";
 import NewTopic from "./drafts/new-topic";
 import { Archive, BookOpen, HardDrive, Library, Radar } from "lucide-react";
-import { and, desc, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { database } from "../lib/db";
-import { articles, materials, topics } from "../lib/db/schema";
+import { articles, materials } from "../lib/db/schema";
 
+const recentSection = { id: "recent", label: "最近编辑", icon: BookOpen, empty: "暂无文章", hint: "保存为文章后会出现在这里。" };
 const sections = [
-  { id: "discover", label: "热点发现", icon: Radar, empty: "近 72 小时暂无热点", hint: "接入榜单后，这里会按平台展示热点。" },
+  { id: "discover", label: "热点发现", icon: Radar, empty: "暂无热点", hint: "可以先自定义选题。" },
   { id: "drafts", label: "写作工作区", icon: BookOpen, empty: "还没有草稿", hint: "选定热点或自拟题目后，草稿会出现在这里。" },
   { id: "library", label: "素材库", icon: Library, empty: "还没有收藏的划线", hint: "主动收藏的微信读书划线会保留书名和章节。" },
   { id: "archive", label: "归档", icon: Archive, empty: "暂无归档文章", hint: "保存并归档的文章会按发布状态整理。" },
 ];
 
-async function workspace(section: string, id?: string) {
+async function workspace(section: string, id: string | undefined, published: boolean) {
   const db = await database();
+  const status = section === "drafts" ? "draft" : section === "recent" ? "editing"
+    : section === "archive" ? (published ? "published" : "archived") : null;
+  const order = [desc(articles.updatedAt), desc(articles.id)];
   const recent = await db.select({ id: articles.id, title: articles.title })
-    .from(articles).where(eq(articles.status, "editing")).orderBy(desc(articles.updatedAt)).limit(7);
-  if (section === "drafts") {
-    const drafts = await db.select({ id: articles.id, title: articles.title, updatedAt: articles.updatedAt })
-      .from(articles).where(eq(articles.status, "draft"))
-      .orderBy(desc(articles.updatedAt), desc(articles.id));
-    const selected = drafts.find(row => String(row.id) === id);
-    const draft = selected && await db.select({
-      id: articles.id, title: articles.title, topicId: articles.topicId,
+    .from(articles).where(eq(articles.status, "editing")).orderBy(...order).limit(8);
+  if (status) {
+    const filter = eq(articles.status, status);
+    const draft = id && Number.isSafeInteger(Number(id)) ? await db.select({
+      id: articles.id, title: articles.title, topicId: articles.topicId, status: articles.status,
       revision: articles.revision, content: articles.content,
-    }).from(articles).where(and(eq(articles.id, selected.id), eq(articles.status, "draft"))).get();
-    return { recent, drafts, draft, total: drafts.length };
+    }).from(articles).where(and(eq(articles.id, Number(id)), filter)).get() : undefined;
+    const rows = draft ? [] : await db.select({
+      id: articles.id, topicId: articles.topicId, title: articles.title, status: articles.status,
+      revision: articles.revision, updatedAt: articles.updatedAt,
+    }).from(articles).where(filter).orderBy(...order);
+    return { recent, rows, draft, total: rows.length };
   }
-  const cutoff = Math.floor(Date.now() / 1000) - 72 * 3600;
-  const total = section === "discover"
-    ? await db.$count(topics, and(ne(topics.source, "manual"), gte(topics.lastSeenAt, cutoff)))
-    : section === "library"
-      ? await db.$count(materials, eq(materials.isFavorite, true))
-      : await db.$count(articles, inArray(articles.status, ["archived", "published"]));
+  if (section === "discover") return { recent, board: await listTopics(db, Math.floor(Date.now() / 1000)) };
+  const total = await db.$count(materials, eq(materials.isFavorite, true));
   return { recent, total };
 }
 
 export default async function Home({ searchParams }: {
-  searchParams: Promise<{ view?: string; id?: string }>;
+  searchParams: Promise<{ view?: string; id?: string; status?: string }>;
 }) {
-  const { view, id } = await searchParams;
-  const active = sections.find(item => item.id === view) ?? sections[0];
-  const data = await workspace(active.id, id).catch(() => null);
+  const { view, id, status } = await searchParams;
+  const published = status === "published";
+  const active = [...sections, recentSection].find(item => item.id === view) ?? sections[0];
+  const data = await workspace(active.id, id, published).catch(() => null);
   const Icon = active.icon;
   return (
     <>
@@ -57,7 +63,10 @@ export default async function Home({ searchParams }: {
         </nav>
         <section className="recent">
           <h2>最近编辑</h2>
-          {data?.recent.map(row => <p key={row.id}>{row.title || "未命名文章"}</p>)}
+          {data?.recent.slice(0, 7).map(row => <a key={row.id} href={`/?view=recent&id=${row.id}`}
+            aria-current={view === "recent" && id === String(row.id) ? "page" : undefined}>
+            {row.title || "未命名文章"}</a>)}
+          {data && data.recent.length > 7 && <Link prefetch={false} href={`/?view=recent`}>查看全部</Link>}
           {data?.recent.length === 0 && <p>暂无编辑中的文章</p>}
         </section>
         <footer><HardDrive size={16} />本地工作区</footer>
@@ -67,13 +76,22 @@ export default async function Home({ searchParams }: {
           <span className={data ? "ready" : "failed"}>{data ? "本地数据库已连接" : "数据库不可用"}</span>
         </header>
         <div className="content">
-          {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft}/> : <>
+          {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft}/> : data?.board ? <Discovery initial={data.board}/> : <>
           <h1>{active.label}</h1>
-          {id && data?.drafts && <p role="alert">草稿已删除或已成文，请查看最近编辑或归档。</p>}
-          {data?.drafts?.length ? data.drafts.map(row =>
-            <a className="draft-link" key={row.id} href={`/?view=drafts&id=${row.id}`}>
-              <strong>{row.title}</strong><small>{new Date(row.updatedAt * 1000).toLocaleString("zh-CN")}</small>
-            </a>) :
+          {id && data?.rows && <p role="alert">稿件已删除或状态已改变，请查看最近编辑或归档。</p>}
+          {view === "archive" && <div className="tabs">
+            <Link prefetch={false} href={`/?view=archive`} aria-current={!published ? "page" : undefined}>未发布</Link>
+            <Link prefetch={false} href={`/?view=archive&status=published`} aria-current={published ? "page" : undefined}>已发布</Link>
+            <small>发布状态只在本机记录</small>
+          </div>}
+          {data?.rows?.length ? data.rows.map(row =>
+            <div className="record" key={row.id}>
+              <a className="draft-link" href={`/?view=${active.id}&status=${row.status}&id=${row.id}`}>
+                <strong>{row.title || "未命名文章"}</strong>
+                <small>{new Date(row.updatedAt * 1000).toLocaleString("zh-CN")}</small>
+              </a>
+              {view === "archive" && <ArchiveToggle row={row}/>}
+            </div>) :
           <section className="empty">
             <Icon size={36} strokeWidth={1.4} />
             {data ? <>

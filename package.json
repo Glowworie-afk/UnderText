@@ -11,10 +11,11 @@
     "start": "next start --hostname 127.0.0.1",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint app lib drizzle.config.ts",
-    "test": "vitest run",
+    "lint": "eslint app features lib e2e drizzle.config.ts playwright.config.ts",
+    "test": "vitest run app features lib",
     "db:generate": "drizzle-kit generate",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@libsql/client": "^0.15.15",
@@ -28,6 +29,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",

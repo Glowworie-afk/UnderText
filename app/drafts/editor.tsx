@@ -4,13 +4,17 @@ import Link from "next/link";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { Bold, Italic, List, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { discard, save } from "./actions";
+import { discard, save, transition } from "./actions";
 import { extensions, questions, question, type Question } from "./document";
 import type { Version } from "./store";
 
 type Draft = Version & { title: string; content: string };
 
 export default function DraftEditor({ draft }: { draft: Draft }) {
+  const isDraft = draft.status === "draft";
+  const isEditing = draft.status === "editing";
+  const title = useRef<HTMLInputElement>(null);
+  const schedule = useRef<() => void>(() => {});
   const mount = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -20,7 +24,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
   const [status, setStatus] = useState("已保存");
   const [locked, setLocked] = useState(false);
   const [invalid, setInvalid] = useState(false);
-  const version = useRef<Version>({ id: draft.id, topicId: draft.topicId, revision: draft.revision });
+  const version = useRef<Version>({ status: draft.status, id: draft.id, topicId: draft.topicId, revision: draft.revision });
   const flush = useRef<() => Promise<boolean>>(async () => true);
   const current = items.find(q => q.id === active) ?? items[0];
 
@@ -35,7 +39,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
         const snapshot = pending;
         setStatus("保存中…");
         try {
-          const revision = await save(version.current, JSON.stringify(snapshot));
+          const revision = await save(version.current, JSON.stringify(snapshot), title.current?.value ?? draft.title);
           if (revision === null) {
             conflict = true;
             setStatus("版本冲突");
@@ -62,17 +66,20 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
 
     const instance = new Editor({
       element: mount.current!, extensions, content: JSON.parse(draft.content),
-      editorProps: { attributes: { role: "textbox", "aria-label": "编辑板", "aria-multiline": "true" } },
+      editorProps: { attributes: { role: "textbox", "aria-label": isDraft ? "编辑板" : "正文", "aria-multiline": "true" } },
       onUpdate({ editor }) {
-        pending = editor.getJSON();
-        setItems(questions(pending));
-        if (conflict) return;
-        setStatus("待保存");
-        clearTimeout(timer);
-        timer = setTimeout(commit, 2000);
+        if (isDraft) setItems(questions(editor.getJSON()));
+        schedule.current();
       },
     });
     editor.current = instance;
+    schedule.current = () => {
+      pending = instance.getJSON();
+      if (conflict) return;
+      setStatus("待保存");
+      clearTimeout(timer);
+      timer = setTimeout(commit, 2000);
+    };
 
     function guard(e: BeforeUnloadEvent) {
       if (pending) e.preventDefault();
@@ -96,7 +103,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       window.removeEventListener("beforeunload", guard);
       document.removeEventListener("click", navigate, true);
     };
-  }, [draft.content]);
+  }, [draft.content, draft.title, isDraft]);
 
   function edit(q?: Question) {
     setEditing(q);
@@ -135,17 +142,28 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
     if (!editing) instance.commands.focus("end");
   }
 
-  async function remove() {
-    if (!window.confirm("确定删除这份草稿？文字将无法恢复，选题收藏会保留。")) return;
+  async function finish(remove = false) {
+    if (locked) return;
+    if (remove && !window.confirm("确定删除这份草稿？文字将无法恢复，选题收藏会保留。")) return;
     setLocked(true);
     editor.current?.setEditable(false, false);
     try {
       if (await flush.current()) {
-        if (await discard(version.current)) return window.location.replace("/?view=drafts");
+        let url: string | undefined;
+        if (remove) {
+          if (await discard(version.current)) url = "/?view=drafts";
+        } else if (isDraft || isEditing) {
+          const next = await transition(version.current);
+          if (next === "editing") url = "/?view=recent&id=" + draft.id;
+          if (next === "archived") url = "/?view=archive";
+        } else {
+          url = "/?view=archive&status=" + draft.status;
+        }
+        if (url) return window.location.replace(url);
         setStatus("版本冲突");
       }
     } catch {
-      setStatus("删除失败");
+      setStatus(remove ? "删除失败" : "操作失败");
     }
     editor.current?.setEditable(true, false);
     setLocked(false);
@@ -153,9 +171,17 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
 
   return <div className="draft">
     <div className="row">
-      <Link prefetch={false} href="/?view=drafts">← 全部草稿</Link>
-      <button disabled={locked} onClick={remove}><Trash2 size={15}/>删除草稿</button>
+      <Link prefetch={false} href={isDraft ? "/?view=drafts" : isEditing ? "/?view=recent" : "/?view=archive&status=" + draft.status}>
+        ← {isDraft ? "全部草稿" : isEditing ? "最近编辑" : "归档"}
+      </Link>
+      <div className="buttons">
+        {isDraft && <button disabled={locked} onClick={() => finish(true)}><Trash2 size={15}/>删除草稿</button>}
+        <button className="primary" disabled={locked} onClick={() => finish()}>
+          {isDraft ? "保存为文章" : isEditing ? "保存并归档" : "保存修改"}
+        </button>
+      </div>
     </div>
+    {isDraft ? <>
     <h1>{draft.title}</h1>
     <div className="tools">
       {items.map((q, i) => <button key={q.id} title={q.title}
@@ -168,8 +194,11 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       <div><strong>{current.title}</strong><p>检索词　{current.keywords.join(" · ") || "暂未填写"}</p></div>
       <button disabled={locked} onClick={() => edit(current)}><Pencil size={14}/>修改问题</button>
     </div>}
+    </> : <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
+      disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
+      onChange={() => schedule.current()}/>}
     <div className="row toolbar">
-      <strong>编辑板</strong>
+      <strong>{isDraft ? "编辑板" : "正文"}</strong>
       <button aria-label="加粗" onClick={() => editor.current?.chain().focus().toggleBold().run()}><Bold size={16}/></button>
       <button aria-label="斜体" onClick={() => editor.current?.chain().focus().toggleItalic().run()}><Italic size={16}/></button>
       <button aria-label="列表" onClick={() => editor.current?.chain().focus().toggleBulletList().run()}><List size={16}/></button>
@@ -177,8 +206,9 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       <small role="status">{status}</small>
     </div>
     {status === "保存失败" && <p role="alert">内容仍在本页。<button onClick={() => flush.current()}>重试保存</button></p>}
-    {status === "版本冲突" && <p role="alert">另一处修改了这份草稿。请先复制本页内容，再刷新查看最新版本。
+    {status === "版本冲突" && <p role="alert">稿件或状态已在另一处修改。请先复制本页内容，再刷新查看最新版本。
       <button onClick={() => navigator.clipboard.writeText(editor.current!.getText())}>复制本页文字</button></p>}
+    {(status === "操作失败" || status === "删除失败") && <p role="alert">操作未完成，请重试。</p>}
     <div className="sheet" ref={mount}/>
     <dialog ref={dialog} aria-label="研究问题">
       <form key={editing?.id ?? "new"} onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>
