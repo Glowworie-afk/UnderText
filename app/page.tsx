@@ -7,7 +7,9 @@ import NewTopic from "./drafts/new-topic";
 import { Archive, BookOpen, HardDrive, Library, Radar } from "lucide-react";
 import { and, desc, eq } from "drizzle-orm";
 import { database } from "../lib/db";
-import { articles, materials } from "../lib/db/schema";
+import LibraryView from "./library/library";
+import { favorites, citations } from "./library/store";
+import { articles } from "../lib/db/schema";
 
 const recentSection = { id: "recent", label: "最近编辑", icon: BookOpen, empty: "暂无文章", hint: "保存为文章后会出现在这里。" };
 const sections = [
@@ -34,11 +36,10 @@ async function workspace(section: string, id: string | undefined, published: boo
       id: articles.id, topicId: articles.topicId, title: articles.title, status: articles.status,
       revision: articles.revision, updatedAt: articles.updatedAt,
     }).from(articles).where(filter).orderBy(...order);
-    return { recent, rows, draft, total: rows.length };
+    return { recent, rows, draft: draft && { ...draft, sources: await citations(db, draft.id) }, total: rows.length };
   }
   if (section === "discover") return { recent, board: await listTopics(db, Math.floor(Date.now() / 1000)) };
-  const total = await db.$count(materials, eq(materials.isFavorite, true));
-  return { recent, total };
+  return { recent, library: await favorites(db) };
 }
 
 export default async function Home({ searchParams }: {
@@ -76,7 +77,7 @@ export default async function Home({ searchParams }: {
           <span className={data ? "ready" : "failed"}>{data ? "本地数据库已连接" : "数据库不可用"}</span>
         </header>
         <div className="content">
-          {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft}/> : data?.board ? <Discovery initial={data.board}/> : <>
+          {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft}/> : data?.library ? <LibraryView initial={data.library}/> : data?.board ? <Discovery initial={data.board}/> : <>
           <h1>{active.label}</h1>
           {id && data?.rows && <p role="alert">稿件已删除或状态已改变，请查看最近编辑或归档。</p>}
           {view === "archive" && <div className="tabs">

@@ -80,3 +80,19 @@ small, .draft a, .context p { color: var(--muted); font-size: 14px; }
   .record { gap: 4px; }
   .record .draft-link { padding: 12px 0; }
 }
+
+.writing-tabs { margin: 24px 0; padding-bottom: 12px; border-bottom: 1px solid var(--edge); }
+.materials select { font: inherit; padding: 8px; background: white; border: 1px solid #deded9; border-radius: 6px; max-width: 100%; }
+.materials input[type=search] { flex: 1; min-width: 150px; }
+.materials input[type=checkbox] { width: 17px; height: 17px; accent-color: #383832; }
+.materials article { padding: 20px 4px; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
+.materials article p { margin: 0 0 8px; font-size: 17px; }
+.materials article label { cursor: pointer; margin-bottom: 6px; }
+.materials article .buttons { margin-top: 10px; }
+.materials a { color: inherit; }
+.materials blockquote, .citation { padding: 12px 18px; margin: 14px 0; background: #f8f7f3; border-left: 3px solid #b8a07b; border-radius: 4px; }
+.citation p { margin: 0; }
+.citation.ProseMirror-selectednode { outline: 2px solid #b8a07b; }
+.catalog { max-height: 42vh; overflow: auto; line-height: 2.1; }
+.materials .source-note { margin: 14px 0; padding: 14px; background: #f8f8f6; border-radius: 8px; }
+.materials .source-note input { margin-bottom: 12px; }

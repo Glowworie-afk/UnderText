@@ -22,7 +22,21 @@ const QuestionNode = Node.create({
   renderText: ({ node }) => node.attrs.title,
 });
 
-export const extensions = [
+export const extensions = (sources = new Map<number, Source>()) => [
+  Node.create({
+    name: "citation", group: "block", atom: true,
+    addAttributes: () => ({ materialId: {} }),
+    renderHTML: ({ node }) => {
+      const source = sources.get(node.attrs.materialId);
+      return ["div", { class: "citation" },
+        ["p", source?.excerpt || (source ? "我的理解 · " + source.personalInsight : "未保存原文")],
+        ["small", source ? "《" + source.bookTitle + "》 · " + (source.chapter || "章节未知") : "来源缺失"]];
+    },
+    renderText: ({ node }) => {
+      const source = sources.get(node.attrs.materialId);
+      return source ? [source.excerpt || source.personalInsight, source.bookTitle, source.chapter].join(" ") : "";
+    },
+  }),
   StarterKit.configure({ link: false, heading: false, codeBlock: false }),
   QuestionNode,
 ];
@@ -35,4 +49,19 @@ export function questions(doc: JSONContent): Question[] {
   }
   visit(doc);
   return result;
+}
+
+export type Source = { personalInsight: string; id: number; bookTitle: string; chapter: string | null; excerpt: string | null };
+
+export function references(doc: JSONContent, section?: string) {
+  const ids = new Set<number>();
+  let current = "";
+  function visit(node: JSONContent) {
+    if (node.type === "question") current = node.attrs?.id;
+    if (node.type === "citation" && (section === undefined || section === current))
+      ids.add(z.int().positive().parse(node.attrs?.materialId));
+    node.content?.forEach(visit);
+  }
+  visit(doc);
+  return ids;
 }

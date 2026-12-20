@@ -5,12 +5,19 @@ import { Editor, type JSONContent } from "@tiptap/core";
 import { Bold, Italic, List, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { discard, save, transition } from "./actions";
-import { extensions, questions, question, type Question } from "./document";
+import Books from "../library/books";
+import type { Selection } from "../library/store";
+import Highlights from "../library/highlights";
+import { apply as applyHighlights } from "../library/actions";
+import { extensions, questions, question, references, type Source, type Question } from "./document";
 import type { Version } from "./store";
 
-type Draft = Version & { title: string; content: string };
+type Draft = Version & { sources: Source[]; title: string; content: string };
 
 export default function DraftEditor({ draft }: { draft: Draft }) {
+  const [tab, setTab] = useState("编辑板");
+  const [sources] = useState(() => new Map(draft.sources.map(s => [s.id, s])));
+  const [used, setUsed] = useState(new Set<number>());
   const isDraft = draft.status === "draft";
   const isEditing = draft.status === "editing";
   const title = useRef<HTMLInputElement>(null);
@@ -65,7 +72,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
     flush.current = commit;
 
     const instance = new Editor({
-      element: mount.current!, extensions, content: JSON.parse(draft.content),
+      element: mount.current!, extensions: extensions(sources), content: JSON.parse(draft.content),
       editorProps: { attributes: { role: "textbox", "aria-label": isDraft ? "编辑板" : "正文", "aria-multiline": "true" } },
       onUpdate({ editor }) {
         if (isDraft) setItems(questions(editor.getJSON()));
@@ -103,7 +110,36 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       window.removeEventListener("beforeunload", guard);
       document.removeEventListener("click", navigate, true);
     };
-  }, [draft.content, draft.title, isDraft]);
+  }, [draft.content, draft.title, isDraft, sources]);
+
+  function switchTab(next: string, section = current?.id) {
+    if (next === "同步划线") setUsed(references(editor.current!.getJSON(), section || ""));
+    setTab(next);
+  }
+
+  async function submitHighlights(selection: Selection, insert: boolean) {
+    if (!insert) return (await applyHighlights(selection))?.entries;
+    if (locked) return;
+    setLocked(true);
+    const instance = editor.current!;
+    instance.setEditable(false, false);
+    try {
+      if (!await flush.current()) return;
+      const result = await applyHighlights(selection, { ...version.current, section: current?.id || "" });
+      if (result?.revision === undefined) {
+        setStatus("版本冲突");
+        return;
+      }
+      for (const entry of result.entries) sources.set(entry.id, entry);
+      version.current.revision = result.revision;
+      instance.commands.setContent(result.doc, { emitUpdate: false });
+      setTab("编辑板");
+      return result.entries;
+    } finally {
+      instance.setEditable(true, false);
+      setLocked(false);
+    }
+  }
 
   function edit(q?: Question) {
     setEditing(q);
@@ -114,6 +150,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
 
   function select(id: string) {
     setActive(id);
+    if (tab === "同步划线") switchTab(tab, id);
     document.getElementById("q-" + id)?.scrollIntoView({ block: "nearest" });
   }
 
@@ -139,6 +176,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
     }
     dialog.current?.close();
     select(q.id);
+    setTab("编辑板");
     if (!editing) instance.commands.focus("end");
   }
 
@@ -184,7 +222,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
     {isDraft ? <>
     <h1>{draft.title}</h1>
     <div className="tools">
-      {items.map((q, i) => <button key={q.id} title={q.title}
+      {items.map((q, i) => <button key={q.id} title={q.title} disabled={locked}
         aria-pressed={q === current} onClick={() => select(q.id)}>
         {i + 1} · {q.direction || q.title.slice(0, 12)}
       </button>)}
@@ -194,9 +232,16 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       <div><strong>{current.title}</strong><p>检索词　{current.keywords.join(" · ") || "暂未填写"}</p></div>
       <button disabled={locked} onClick={() => edit(current)}><Pencil size={14}/>修改问题</button>
     </div>}
+    <div className="tools writing-tabs">
+      {["推荐章节", "同步划线", "编辑板"].map(name => <button key={name} disabled={locked}
+        aria-pressed={tab === name} onClick={() => switchTab(name)}>{name}</button>)}
+    </div>
+    <div hidden={tab !== "推荐章节"}><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></div>
+    <div hidden={tab !== "同步划线"}><Highlights used={used} submit={submitHighlights}/></div>
     </> : <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
       disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
       onChange={() => schedule.current()}/>}
+    <div hidden={tab !== "编辑板"}>
     <div className="row toolbar">
       <strong>{isDraft ? "编辑板" : "正文"}</strong>
       <button aria-label="加粗" onClick={() => editor.current?.chain().focus().toggleBold().run()}><Bold size={16}/></button>
@@ -210,6 +255,7 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       <button onClick={() => navigator.clipboard.writeText(editor.current!.getText())}>复制本页文字</button></p>}
     {(status === "操作失败" || status === "删除失败") && <p role="alert">操作未完成，请重试。</p>}
     <div className="sheet" ref={mount}/>
+    </div>
     <dialog ref={dialog} aria-label="研究问题">
       <form key={editing?.id ?? "new"} onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>
         <h2>{editing ? "修改问题" : "添加问题"}</h2>

@@ -1,14 +1,14 @@
 import { randomInt } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { z } from "zod";
 import type { openDatabase } from "../../lib/db";
-import { articles, topics } from "../../lib/db/schema";
-import { extensions, questions } from "./document";
+import { articleMaterials, articles, topics } from "../../lib/db/schema";
+import { extensions, questions, references } from "./document";
 
-type DB = Awaited<ReturnType<typeof openDatabase>>;
+export type DB = Awaited<ReturnType<typeof openDatabase>>;
 const now = () => Math.floor(Date.now() / 1000);
-const schema = getSchema(extensions);
+const schema = getSchema(extensions());
 
 export async function createOrResume(db: DB, input: string | number) {
   const time = now();
@@ -49,6 +49,12 @@ function currentRow(input: Version) {
 }
 
 export async function writeDocument(db: DB, input: Version, content: JSONContent, title?: string) {
+  return db.transaction(tx => persist(tx, input, content, title));
+}
+
+export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+
+export async function persist(db: Tx, input: Version, content: JSONContent, title?: string) {
   const doc = schema.nodeFromJSON(content);
   doc.check();
   if (doc.type !== schema.topNodeType) throw new Error("Invalid document");
@@ -62,7 +68,14 @@ export async function writeDocument(db: DB, input: Version, content: JSONContent
       ({ questionId: id, direction, keywords })) }),
     revision: sql`${articles.revision} + 1`, updatedAt: now(),
   }).where(currentRow(input)).returning({ revision: articles.revision });
-  return saved?.revision ?? null;
+  if (!saved) return null;
+  const ids = [...references(normalized)];
+  await db.delete(articleMaterials).where(and(eq(articleMaterials.articleId, input.id),
+    ids.length ? notInArray(articleMaterials.materialId, ids) : undefined));
+  if (ids.length) await db.insert(articleMaterials).values(ids.map(materialId => ({
+    articleId: input.id, materialId, linkedAt: now(),
+  }))).onConflictDoNothing();
+  return saved.revision;
 }
 
 export async function removeDraft(db: DB, input: Version) {
