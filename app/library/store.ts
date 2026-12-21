@@ -1,11 +1,12 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, desc, eq } from "drizzle-orm";
 import type { JSONContent } from "@tiptap/core";
 import { z } from "zod";
 import { articles, materials, articleMaterials } from "../../lib/db/schema";
 import { persist, type DB, type Tx } from "../drafts/store";
 import { references } from "../drafts/document";
 
-const source = { personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
+const source = { highlightedAt: materials.highlightedAt, personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
 export function favorites(db: DB) {
   return db.select(source).from(materials).where(eq(materials.isFavorite, true))
     .orderBy(desc(materials.createdAt), desc(materials.id));
@@ -69,76 +70,27 @@ export function appendFavorite(db: DB, target: Destination, id: number) {
   });
 }
 
-// Synthetic fixtures only. Stable identifiers model repeat synchronization.
-function samples(now: Date) {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const examples = [
-    ["a", "1", "窗边的日历", "第一章 · 留白", "把日程表空出一格，才发现窗外的树换了颜色。", 0],
-    ["b", "1", "街角观察", "第二章 · 人群", "车站的长椅上，陌生人总先坐在两端。", 0],
-    ["a", "2", "窗边的日历", "第三章 · 慢下来", "那封没寄出的信，后来成了一页日记。", 2],
-    ["b", "2", "街角观察", "", "雨停以后，屋檐下的人又各自走开了。", 6],
-  ] as const;
-  return examples.map(([book, highlightId, bookTitle, chapter, excerpt, days]) => {
-    const time = new Date(today);
-    time.setDate(time.getDate() - days);
-    const highlightedAt = Math.floor(Math.min(now.getTime(), time.getTime() + 3600000 * Number(highlightId)) / 1000);
-    return { bookId: "mock-" + book, highlightId, bookTitle: bookTitle + "（模拟）",
-      chapter, excerpt, highlightedAt };
-  });
-}
-
-export async function highlights(db: DB, days: number, now = new Date()) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - (days === 7 ? 6 : 0));
-  const stored = await db.select().from(materials).where(inArray(materials.bookId, ["mock-a", "mock-b"]));
-  return samples(now).map(sample => {
-    const existing = stored.find(m => m.bookId === sample.bookId && m.highlightId === sample.highlightId);
-    return { ...sample, key: sample.bookId + "/" + sample.highlightId, id: existing?.id,
-      chapter: existing?.chapter || sample.chapter, highlightedAt: existing?.highlightedAt ?? sample.highlightedAt,
-      saved: !!existing?.isFavorite };
-  }).filter(h => h.highlightedAt >= start.getTime() / 1000 && h.highlightedAt <= now.getTime() / 1000);
-}
-
-export type Highlight = Awaited<ReturnType<typeof highlights>>[number];
-
-const manual = z.object({
+const selectionSchema = z.object({
   bookTitle: z.string().trim().min(1).max(300), chapter: z.string().trim().max(300),
-  personalInsight: z.string().trim().min(1).max(3000),
+  key: z.string().min(1).max(2048), highlightedAt: z.int().nonnegative(),
 }).strict();
-const selectionSchema = z.union([manual, z.object({ key: z.string(), chapter: z.string().trim().max(160) })]);
 export type Selection = z.infer<typeof selectionSchema>[];
 
 export async function applyHighlights(db: DB, selection: Selection,
   target?: Destination & { section: string }) {
   const chosen = z.array(selectionSchema).min(1).max(50).parse(selection);
-  const available = chosen.some(c => "key" in c) ? await highlights(db, 7) : [];
   return db.transaction(async tx => {
     const row = target && await manuscript(tx, target, "draft");
     if (target && !row) return null;
     const entries = [];
-    for (const choice of chosen) {
-      if ("personalInsight" in choice) {
-        const existing = await tx.select(source).from(materials).where(and(
-          isNull(materials.bookId), isNull(materials.excerpt), eq(materials.bookTitle, choice.bookTitle),
-          eq(materials.chapter, choice.chapter), eq(materials.personalInsight, choice.personalInsight))).get();
-        if (existing && !target) await tx.update(materials).set({ isFavorite: true }).where(eq(materials.id, existing.id));
-        const entry = existing ?? (await tx.insert(materials).values({
-          ...choice, createdAt: Math.floor(Date.now() / 1000), isFavorite: !target,
-        }).returning(source))[0];
-        entries.push(entry);
-        continue;
-      }
-      const item = available.find(h => h.key === choice.key);
-      if (!item) throw Error("Unknown highlight");
-      const { bookId, highlightId, bookTitle, excerpt, highlightedAt } = item;
-      const chapter = item.chapter || choice.chapter;
+    for (const { key, ...choice } of chosen) {
+      const highlightId = createHash("sha256").update(key).digest("hex");
       const [entry] = await tx.insert(materials).values({
-        bookId, highlightId, bookTitle, chapter, excerpt, highlightedAt,
-        createdAt: Math.floor(Date.now() / 1000), isFavorite: !target,
-      }).onConflictDoUpdate({ target: [materials.bookId, materials.highlightId],
-        set: { chapter, isFavorite: target ? undefined : true } }).returning(source);
+        ...choice, bookId: "weread-local", highlightId, createdAt: Math.floor(Date.now() / 1000), isFavorite: !target,
+      }).onConflictDoUpdate({
+        target: [materials.bookId, materials.highlightId],
+        set: { bookTitle: choice.bookTitle, chapter: choice.chapter, isFavorite: target ? undefined : true },
+      }).returning(source);
       entries.push(entry);
     }
     if (!row || !target) return { entries };
@@ -148,4 +100,11 @@ export async function applyHighlights(db: DB, selection: Selection,
     if (revision === null) throw Error("Stale revision");
     return { entries, doc, revision };
   });
+}
+
+export async function saveInsight(db: DB, id: number, previous: string, value: string) {
+  const personalInsight = z.string().trim().max(3000).parse(value);
+  return db.update(materials).set({ personalInsight }).where(and(
+    eq(materials.id, z.int().positive().parse(id)), eq(materials.personalInsight, z.string().parse(previous)),
+  )).returning(source).get();
 }

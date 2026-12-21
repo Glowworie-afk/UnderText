@@ -22,19 +22,28 @@ const QuestionNode = Node.create({
   renderText: ({ node }) => node.attrs.title,
 });
 
-export const extensions = (sources = new Map<number, Source>()) => [
+export function sourceLabel(source: Source) {
+  const time = source.highlightedAt ? " · " + new Date(source.highlightedAt * 1000).toLocaleString("sv-SE") : "";
+  return "《" + source.bookTitle + "》 · " + (source.chapter || "章节未知") + time;
+}
+
+export const extensions = (sources = new Map<number, Source>(), editableNotes = false) => [
   Node.create({
     name: "citation", group: "block", atom: true,
     addAttributes: () => ({ materialId: {} }),
     renderHTML: ({ node }) => {
       const source = sources.get(node.attrs.materialId);
-      return ["div", { class: "citation" },
-        ["p", source?.excerpt || (source ? "我的理解 · " + source.personalInsight : "未保存原文")],
-        ["small", source ? "《" + source.bookTitle + "》 · " + (source.chapter || "章节未知") : "来源缺失"]];
+      if (!source) return ["div", { class: "citation" }, "来源缺失"];
+      return ["div", { class: "citation", "data-material": source.id },
+        ["p", source.excerpt || ""],
+        ["p", { class: "insight" }, source.personalInsight],
+        ["small", sourceLabel(source)],
+        ...(editableNotes ? [["button", { type: "button", "data-insight": source.id },
+          source.personalInsight ? "编辑个人理解" : "添加个人理解"] as const] : [])];
     },
     renderText: ({ node }) => {
       const source = sources.get(node.attrs.materialId);
-      return source ? [source.excerpt || source.personalInsight, source.bookTitle, source.chapter].join(" ") : "";
+      return source ? [source.excerpt, source.personalInsight, source.bookTitle, source.chapter].join(" ") : "";
     },
   }),
   StarterKit.configure({ link: false, heading: false, codeBlock: false }),
@@ -51,7 +60,7 @@ export function questions(doc: JSONContent): Question[] {
   return result;
 }
 
-export type Source = { personalInsight: string; id: number; bookTitle: string; chapter: string | null; excerpt: string | null };
+export type Source = { highlightedAt?: number | null; personalInsight: string; id: number; bookTitle: string; chapter: string | null; excerpt: string | null };
 
 export function references(doc: JSONContent, section?: string) {
   const ids = new Set<number>();

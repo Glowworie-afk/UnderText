@@ -52,3 +52,60 @@ test("keeps unsaved input on a failed save and retries before conversion", async
   await page.getByRole("button", { name: "保存为文章" }).click();
   await expect(page.getByRole("textbox", { name: "正文" })).toHaveText("不能丢失的文字");
 });
+
+test("confirms research terms and isolates delayed recommendations by question", async ({ page }) => {
+  await begin(page, "研究测试");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const questions = [{ direction: "社会学", question: "为什么加入社群？" },
+    { direction: "心理学", question: "归属感如何形成？" }];
+  const pending = Promise.withResolvers<void>();
+  const inputs: string[][] = [];
+  await page.route("**/research", async route => {
+    const input = route.request().postDataJSON();
+    if (input.task === "P01") return route.fulfill({ json: { questions } });
+    if (input.task === "P02") return route.fulfill({ json: { keywords: ["群体"] } });
+    inputs.push(input.keywords);
+    if (inputs.length === 2) await pending.promise;
+    await route.fulfill({ json: { results: [{ title: "社会关系", paths: [["上篇", "群体关系"]] }],
+      cache: {}, exhausted: false } }).catch(() => {});
+  });
+  await button("研究取材").click();
+  const choose = (i: number) => page.getByRole("button", { name: new RegExp("^" + questions[i].direction) }).click();
+  await expect(button("添加问题")).toBeVisible();
+  await page.getByTitle("添加到编辑板", { exact: true }).first().click();
+  await expect(button("添加问题")).toHaveCount(0);
+  await expect(button("移除 群体")).toBeVisible();
+  expect(inputs).toHaveLength(0);
+  await button("移除 群体").click();
+  await page.getByLabel("推荐检索词").fill("社群、关系");
+  await button("搜索章节").click();
+  const result = page.getByText("群体关系", { exact: true });
+  await expect(result).toBeVisible();
+  expect(inputs).toEqual([["社群", "关系"]]);
+  await button("换一批").click();
+  await expect.poll(() => inputs.length).toBe(2);
+  await button("切换问题").click();
+  await expect(page.getByTitle("已加入编辑板，点击切换问题")).toHaveCount(1);
+  await choose(1);
+  pending.resolve();
+  await expect(button("移除 群体")).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await button("切换问题").click();
+  await choose(0);
+  await expect(result).toBeVisible();
+  for (const tab of ["同步划线", "编辑板"]) {
+    await button(tab).click();
+    await expect(button("添加问题")).toHaveCount(0);
+    await expect(button("切换问题")).toHaveCount(0);
+  }
+  const board = page.getByRole("textbox", { name: "编辑板" });
+  await board.press("ControlOrMeta+End");
+  await page.keyboard.insertText("保留这段笔记");
+  await button("研究取材").click();
+  page.once("dialog", dialog => dialog.accept());
+  await button("删除 " + questions[0].question).click();
+  await button("编辑板").click();
+  await expect(board).not.toContainText(questions[0].question);
+  await expect(board).toContainText(questions[1].question);
+  await expect(board).toContainText("保留这段笔记");
+});

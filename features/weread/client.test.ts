@@ -30,7 +30,7 @@ it("preserves three levels and rejects another book's catalog", async () => {
   await expect(chapters("b")).rejects.toThrow("不匹配");
 });
 
-it.each([1, 7])("uses local midnight for %i calendar days across the Melbourne DST change", async days => {
+it.each([1, 3, 7])("uses local midnight for %i calendar days across the Melbourne DST change", async days => {
   const now = new Date(2026, 9, 7, 12);
   const since = new Date(2026, 9, 8 - days).getTime() / 1000;
   const to = now.getTime() / 1000;

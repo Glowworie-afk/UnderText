@@ -7,7 +7,7 @@ import { openDatabase } from "../../lib/db";
 import { articles, materials, articleMaterials } from "../../lib/db/schema";
 import { advance, createOrResume, writeDocument, type DB } from "../drafts/store";
 import { references } from "../drafts/document";
-import { highlights, applyHighlights, appendFavorite, favorites, targets, citations } from "./store";
+import { saveInsight, applyHighlights, appendFavorite, favorites, targets, citations } from "./store";
 
 let db: DB;
 let folder: string;
@@ -28,18 +28,13 @@ async function manuscript(name: string) {
   return read(id);
 }
 
-it("filters by local day and saves only selected highlights once", async () => {
-  const today = await highlights(db, 1);
-  expect(today).toHaveLength(2);
-  const week = await highlights(db, 7);
-  expect(week).toHaveLength(4);
-  expect(await db.$count(materials)).toBe(0);
-  await applyHighlights(db, [today[0], today[0]]);
-  await applyHighlights(db, today);
+const notes = ["甲", "乙"].map(bookTitle => ({ bookTitle, chapter: "第一章", key: bookTitle, highlightedAt: 123 }));
+
+it("saves only selected insights once", async () => {
+  await applyHighlights(db, [notes[0], notes[0]]);
+  expect(await favorites(db)).toHaveLength(1);
+  await applyHighlights(db, notes);
   expect(await favorites(db)).toHaveLength(2);
-  await applyHighlights(db, [{ ...week[3], chapter: "补录章" }]);
-  expect((await highlights(db, 7))[3].chapter).toBe("补录章");
-  expect(await db.$count(materials)).toBe(3);
   expect(await db.$count(articleMaterials)).toBe(0);
 });
 
@@ -48,7 +43,7 @@ it("links once across sections and unlinks only after the last citation is remov
   const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
   const content = [a, b].map(id => ({ type: "question", attrs: { id, title: "问题", direction: "", keywords: [] } }));
   await writeDocument(db, row, { type: "doc", content });
-  const [h] = await highlights(db, 1);
+  const [h] = notes;
   for (const section of [a, a, b]) await applyHighlights(db, [h], { ...await read(row.id), section });
   expect(await favorites(db)).toEqual([]);
   const cited = await citations(db, row.id);
@@ -68,7 +63,7 @@ it("writes only B, preserves source when unstarred and rejects stale or archived
   const a = await manuscript("A"), b = await manuscript("B");
   await advance(db, a);
   await advance(db, b);
-  await applyHighlights(db, await highlights(db, 1));
+  await applyHighlights(db, notes);
   const [one, two] = await favorites(db);
   const target = (await targets(db)).find(t => t.id === b.id)!;
   const revision = await appendFavorite(db, target, one.id);
@@ -87,19 +82,25 @@ it("writes only B, preserves source when unstarred and rejects stale or archived
 
 it("rolls back invalid references and prevents saving to a missing question", async () => {
   const row = await manuscript("失败");
-  await expect(applyHighlights(db, await highlights(db, 1), { ...row, section: "missing" })).rejects.toThrow();
+  await expect(applyHighlights(db, notes, { ...row, section: "missing" })).rejects.toThrow();
   expect(await db.$count(materials)).toBe(0);
   await expect(writeDocument(db, row, { type: "doc", content: [{ type: "citation", attrs: { materialId: 999 } }] })).rejects.toThrow();
   expect(await read(row.id)).toEqual(row);
 });
 
-it("persists a confirmed insight without an external identifier or excerpt", async () => {
-  const note = { bookTitle: "虚构读物", chapter: "第一章", personalInsight: "我的想法" };
+it("keeps separate marks from one chapter and preserves later insights across syncs", async () => {
+  const note = notes[0];
   const draft = await manuscript("阅读记录");
   await applyHighlights(db, [note], { ...draft, section: "" });
+  await applyHighlights(db, [note, { ...note, key: "different" }]);
+  const [first] = await citations(db, draft.id);
+  expect(first.personalInsight).toBe("");
+  expect(await saveInsight(db, first.id, "", "我的想法")).toMatchObject({ personalInsight: "我的想法" });
+  expect(await saveInsight(db, first.id, "", "过期编辑")).toBeUndefined();
   await applyHighlights(db, [note]);
-  expect(await db.select().from(materials)).toMatchObject([{ ...note, bookId: null, highlightId: null,
-    chapterUid: null, excerpt: null, isFavorite: true }]);
-  expect(await citations(db, draft.id)).toEqual(await favorites(db));
+  expect(await favorites(db)).toHaveLength(2);
+  expect(await citations(db, draft.id)).toMatchObject([{ personalInsight: "我的想法", excerpt: null }]);
+  const stored = await db.select().from(materials);
+  expect(stored[0].highlightId).not.toBe(note.key);
   await expect(applyHighlights(db, [{ ...note, excerpt: "不应保存" } as typeof note])).rejects.toThrow();
 });

@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Source } from "../drafts/document";
+import Insight from "./insight";
+import { sourceLabel, type Source } from "../drafts/document";
 import type { Target } from "./store";
 import { append, choose, unstar } from "./actions";
 
 const pageSize = 6;
 export default function Library({ initial }: { initial: Source[] }) {
+  const [insight, setInsight] = useState<Source>();
   const [rows, setRows] = useState(initial);
   const [query, search] = useState("");
   const [book, filter] = useState("");
@@ -71,9 +73,11 @@ export default function Library({ initial }: { initial: Source[] }) {
     {error && <p role="alert">{error}</p>}
     {!results.length && <p>{rows.length ? "没有匹配的素材。" : "还没有收藏。在写作工作区打开草稿，从「同步划线」收藏句子。"}</p>}
     {results.map(row => <article key={row.id}>
-      <p>{row.excerpt || "我的理解 · " + row.personalInsight}</p>
-      <small>《{row.bookTitle}》 · {row.chapter || "章节未知"}</small>
+      {row.excerpt && <p>{row.excerpt}</p>}
+      {row.personalInsight && <p>{row.personalInsight}</p>}
+      <small>{sourceLabel(row)}</small>
       <div className="buttons">
+        <button disabled={busy} onClick={() => setInsight(row)}>{row.personalInsight ? "编辑个人理解" : "添加个人理解"}</button>
         <button disabled={busy} onClick={() => run(async () => {
           await unstar(row.id);
           setRows(rows.filter(r => r.id !== row.id));
@@ -85,9 +89,11 @@ export default function Library({ initial }: { initial: Source[] }) {
         </button>
       </div>
     </article>)}
+    {insight && <Insight source={insight} close={() => setInsight(undefined)}
+      onSave={updated => setRows(rows.map(row => row.id === updated.id ? updated : row))}/>}
     <dialog ref={modal} aria-label="选择文章">
       <h2>选择文章</h2>
-      {pending && <blockquote>{pending.excerpt || pending.personalInsight}</blockquote>}
+      {pending && <blockquote>{pending.excerpt || pending.personalInsight || sourceLabel(pending)}</blockquote>}
       <input type="search" aria-label="搜索文章标题" placeholder="搜索最近编辑的文章" value={title}
         onChange={e => { setTitle(e.target.value); setPage(0); pick(undefined); }}/>
       {!matches.length && <p>{options.length ? "未找到匹配的标题。" : "请先在编辑板点击「保存为文章」。"}</p>}

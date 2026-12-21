@@ -4,11 +4,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { database } from "../../lib/db";
 import { materials } from "../../lib/db/schema";
-import { appendFavorite, applyHighlights, highlights, targets, type Selection, type Destination } from "./store";
-
-export async function sync(days: number) {
-  return highlights(await database(), days);
-}
+import { appendFavorite, applyHighlights, saveInsight, targets, type Selection, type Destination } from "./store";
 
 export async function apply(selected: Selection, target?: Destination & { section: string }) {
   return applyHighlights(await database(), selected, target);
@@ -25,4 +21,8 @@ export async function append(target: Destination, id: number) {
 export async function unstar(id: number) {
   await (await database()).update(materials).set({ isFavorite: false })
     .where(eq(materials.id, z.int().positive().parse(id)));
+}
+
+export async function editInsight(id: number, previous: string, value: string) {
+  return saveInsight(await database(), id, previous, value);
 }

@@ -5,7 +5,7 @@ const text = z.string().trim().min(1);
 const more = z.union([z.literal(0), z.literal(1), z.boolean()]).optional();
 const chapter = z.object({ chapterUid: id, title: z.string(), level: z.number().int().optional() });
 const book = z.object({
-  bookId: id, title: text, author: z.string().nullish(), newRating: z.number().nullish(),
+  bookId: id, title: text, intro: z.string().nullish(), category: z.string().nullish(), author: z.string().nullish(), newRating: z.number().nullish(),
   readerLink: z.string().nullish(), deepLink: z.string().nullish(), soldout: z.number().optional(),
 });
 const page = z.object({ hasMore: more, results: z.array(z.object({
@@ -24,12 +24,12 @@ const marks = z.object({
 export class ReadError extends Error {}
 
 async function request(api_name: "/store/search" | "/book/chapterinfo" | "/user/notebooks" | "/book/bookmarklist",
-  params: Record<string, string | number>) {
+  params: Record<string, string | number>, signal?: AbortSignal) {
   const key = process.env.WEREAD_API_KEY?.trim();
   if (!key || process.env.UNDERTEXT_OFFLINE === "1")
-    throw new ReadError("微信读书未配置或已启用离线模式。可以手动登记出处。");
+    throw new ReadError("微信读书未配置或已启用离线模式。请检查本地配置。");
   const response = await fetch("https://i.weread.qq.com/api/agent/gateway", {
-    method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12000),
+    method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(12000), ...(signal ? [signal] : [])]),
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({ api_name, skill_version: "1.0.7", ...params }),
   });
@@ -46,26 +46,26 @@ function safeLink(value?: string | null) {
   if (url.origin === "https://weread.qq.com" && !url.username && !url.password) return url.href;
 }
 
-export async function searchBooks(input: string, cursor = 0) {
+export async function searchBooks(input: string, cursor = 0, signal?: AbortSignal) {
   const keyword = text.max(100).parse(input);
   const maxIdx = z.int().nonnegative().parse(cursor);
   const data = page.parse(await request("/store/search", {
     keyword, maxIdx, scope: 10, context: "查找电子书：" + keyword,
-  }));
+  }, signal));
   const rows = data.results.flatMap(group => group.books ?? []);
   const next = rows.at(-1)?.searchIdx;
   const books = rows.map(({ bookInfo: b }) => ({
-    id: b.bookId, title: b.title, author: b.author, rating: b.newRating, soldout: b.soldout === 1,
+    id: b.bookId, title: b.title, intro: b.intro?.slice(0, 240), category: b.category, author: b.author, rating: b.newRating, soldout: b.soldout === 1,
     reader: safeLink(b.readerLink), detail: safeLink(b.deepLink),
   }));
   return { books: [...new Map(books.map(b => [b.id, b])).values()],
     next: data.hasMore && next !== undefined && next > maxIdx ? next : undefined };
 }
 
-export async function chapters(input: string) {
+export async function chapters(input: string, signal?: AbortSignal) {
   const bookId = id.parse(input);
   const data = z.object({ bookId: id, chapters: z.array(chapter) })
-    .parse(await request("/book/chapterinfo", { bookId }));
+    .parse(await request("/book/chapterinfo", { bookId }, signal));
   if (bookId !== data.bookId) throw new ReadError("目录与书籍不匹配，请重新选择。");
   return data.chapters.filter(c => c.title.trim()).map(c => ({
     uid: c.chapterUid, title: c.title, level: Math.max(c.level ?? 1, 1),
@@ -77,15 +77,17 @@ export type Reading = { key: string; bookTitle: string; chapter: string; excerpt
 export async function recentHighlights(days: number, now = new Date()) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - (days === 7 ? 6 : 0));
+  start.setDate(start.getDate() - (days === 7 || days === 3 ? days - 1 : 0));
   const since = start.getTime() / 1000;
   const books = new Map<string, string>();
+  let latest = 0;
   let lastSort: number | undefined;
   let partial = false;
   for (let i = 0; i < 10; i++) {
     const batch = notebooks.parse(await request("/user/notebooks", lastSort === undefined
       ? { count: 50 } : { count: 50, lastSort }));
     for (const b of batch.books) {
+      latest = Math.max(latest, b.sort);
       if (b.sort >= since && b.noteCount) books.set(b.bookId, b.book?.title ?? "");
     }
     const next = batch.books.at(-1)?.sort;
@@ -117,5 +119,5 @@ export async function recentHighlights(days: number, now = new Date()) {
     }));
   }
   if (books.size && !succeeded) throw new ReadError("未能读取划线，请稍后重试。");
-  return { rows: [...found.values()].sort((a, b) => b.highlightedAt - a.highlightedAt), partial };
+  return { latest, rows: [...found.values()].sort((a, b) => b.highlightedAt - a.highlightedAt), partial };
 }

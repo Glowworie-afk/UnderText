@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { Editor, type JSONContent } from "@tiptap/core";
-import { Bold, Italic, List, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { Bold, Italic, List, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { discard, save, transition } from "./actions";
+import Panel, { type Suggestion } from "../research/panel";
+import type { Background } from "../../features/research/background";
+import type { Batch } from "../../features/research/recommend";
 import Books from "../library/books";
 import type { Selection } from "../library/store";
+import Insight from "../library/insight";
 import Highlights from "../library/highlights";
 import { apply as applyHighlights } from "../library/actions";
 import { extensions, questions, question, references, type Source, type Question } from "./document";
@@ -14,8 +18,14 @@ import type { Version } from "./store";
 
 type Draft = Version & { sources: Source[]; title: string; content: string };
 
-export default function DraftEditor({ draft }: { draft: Draft }) {
-  const [tab, setTab] = useState("编辑板");
+export default function DraftEditor({ draft, startResearch }: { draft: Draft; startResearch: boolean }) {
+  const [ideas, setIdeas] = useState<Suggestion[]>([]);
+  const [context, setContext] = useState<Background>();
+  const [showBackground, setShowBackground] = useState(false);
+  const [background, setBackground] = useState("");
+  const [batches, setBatches] = useState(() => new Map<string, Batch>());
+  const [tab, setTab] = useState(startResearch && draft.status === "draft" ? "研究取材" : "编辑板");
+  const [insight, setInsight] = useState<Source>();
   const [sources] = useState(() => new Map(draft.sources.map(s => [s.id, s])));
   const [used, setUsed] = useState(new Set<number>());
   const isDraft = draft.status === "draft";
@@ -72,8 +82,15 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
     flush.current = commit;
 
     const instance = new Editor({
-      element: mount.current!, extensions: extensions(sources), content: JSON.parse(draft.content),
-      editorProps: { attributes: { role: "textbox", "aria-label": isDraft ? "编辑板" : "正文", "aria-multiline": "true" } },
+      element: mount.current!, extensions: extensions(sources, isDraft), content: JSON.parse(draft.content),
+      editorProps: {
+        handleDOMEvents: { click: (_, event) => {
+          const id = (event.target as HTMLElement).dataset.insight;
+          if (!id) return false;
+          setInsight(sources.get(Number(id)));
+          return true;
+        } },
+        attributes: { role: "textbox", "aria-label": isDraft ? "编辑板" : "正文", "aria-multiline": "true" } },
       onUpdate({ editor }) {
         if (isDraft) setItems(questions(editor.getJSON()));
         schedule.current();
@@ -112,8 +129,8 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
     };
   }, [draft.content, draft.title, isDraft, sources]);
 
-  function switchTab(next: string, section = current?.id) {
-    if (next === "同步划线") setUsed(references(editor.current!.getJSON(), section || ""));
+  function switchTab(next: string) {
+    if (next === "同步划线") setUsed(references(editor.current!.getJSON(), current?.id || ""));
     setTab(next);
   }
 
@@ -143,41 +160,53 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
 
   function edit(q?: Question) {
     setEditing(q);
-    if (!q) dialog.current?.querySelector("form")?.reset();
+    dialog.current?.querySelector("form")?.reset();
     setInvalid(false);
     dialog.current?.showModal();
   }
 
-  function select(id: string) {
-    setActive(id);
-    if (tab === "同步划线") switchTab(tab, id);
-    document.getElementById("q-" + id)?.scrollIntoView({ block: "nearest" });
+  function removeQuestion(q: Question) {
+    if (q.id) {
+      if (!window.confirm(`删除「${q.title}」？编辑板中的问题标题会移除，正文和划线会保留。`)) return;
+      const instance = editor.current!;
+      instance.state.doc.descendants((node, pos) => {
+        if (node.type.name === "question" && node.attrs.id === q.id)
+          instance.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
+      });
+    }
+    setIdeas(ideas.filter(item => item.question !== q.title));
+  }
+
+  function updateQuestion(q: Question) {
+    const instance = editor.current!;
+    const tr = instance.state.tr;
+    instance.state.doc.descendants((node, pos) => {
+      if (node.type.name === "question" && node.attrs.id === q.id) tr.setNodeMarkup(pos, undefined, q);
+    });
+    instance.view.dispatch(tr);
+  }
+
+  function addQuestion(attrs: Question) {
+    if (items.some(item => item.title === attrs.title)) return;
+    const instance = editor.current!;
+    instance.commands.insertContentAt(instance.state.doc.content.size, [
+      { type: "question", attrs }, { type: "paragraph" },
+    ]);
+    setActive(attrs.id);
   }
 
   function apply(form: FormData) {
-    const instance = editor.current!;
     const result = question.safeParse({
-      id: editing?.id ?? crypto.randomUUID(),
+      id: editing?.id || crypto.randomUUID(),
       title: form.get("title"), direction: form.get("direction"),
       keywords: [...new Set(String(form.get("keywords")).split(/[、，,]/).map(s => s.trim()).filter(Boolean))],
     });
     if (!result.success) return setInvalid(true);
     const q = result.data;
-    if (editing) {
-      const tr = instance.state.tr;
-      instance.state.doc.descendants((node, pos) => {
-        if (node.type.name === "question" && node.attrs.id === q.id) tr.setNodeMarkup(pos, undefined, q);
-      });
-      instance.view.dispatch(tr);
-    } else {
-      instance.commands.insertContentAt(instance.state.doc.content.size, [
-        { type: "question", attrs: q }, { type: "paragraph" },
-      ]);
-    }
+    if (items.some(item => item.id !== q.id && item.title === q.title)) return setInvalid(true);
+    if (editing?.id) { updateQuestion(q); setActive(q.id); }
+    else addQuestion(q);
     dialog.current?.close();
-    select(q.id);
-    setTab("编辑板");
-    if (!editing) instance.commands.focus("end");
   }
 
   async function finish(remove = false) {
@@ -220,23 +249,20 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       </div>
     </div>
     {isDraft ? <>
-    <h1>{draft.title}</h1>
-    <div className="tools">
-      {items.map((q, i) => <button key={q.id} title={q.title} disabled={locked}
-        aria-pressed={q === current} onClick={() => select(q.id)}>
-        {i + 1} · {q.direction || q.title.slice(0, 12)}
-      </button>)}
-      <button disabled={locked} onClick={() => edit()}><Plus size={16}/>添加问题</button>
+    <div className="row topic-title">
+      <h1>{draft.title}</h1>
+      {tab === "研究取材" && <button aria-expanded={showBackground} onClick={() => setShowBackground(!showBackground)}>选题背景 {showBackground ? "⌃" : "⌄"}</button>}
     </div>
-    {current && <div className="context">
-      <div><strong>{current.title}</strong><p>检索词　{current.keywords.join(" · ") || "暂未填写"}</p></div>
-      <button disabled={locked} onClick={() => edit(current)}><Pencil size={14}/>修改问题</button>
-    </div>}
     <div className="tools writing-tabs">
-      {["推荐章节", "同步划线", "编辑板"].map(name => <button key={name} disabled={locked}
+      {["研究取材", "同步划线", "编辑板"].map(name => <button key={name} disabled={locked}
         aria-pressed={tab === name} onClick={() => switchTab(name)}>{name}</button>)}
     </div>
-    <div hidden={tab !== "推荐章节"}><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></div>
+    {tab === "研究取材" && !locked && <Panel key={JSON.stringify(current) || "topic"} topic={draft.title} topicId={draft.topicId} context={context} setContext={setContext}
+      showBackground={showBackground} select={setActive} remove={removeQuestion} edit={edit} current={current} questions={items} batches={batches}
+      saveBatch={(key, batch) => setBatches(prev => new Map(prev).set(key, batch))}
+      ideas={ideas} setIdeas={setIdeas} background={background} setBackground={setBackground}
+      propose={item => addQuestion({ id: crypto.randomUUID(), title: item.question, direction: item.direction, keywords: [] })} confirm={updateQuestion}/>}
+    <div hidden={tab !== "研究取材"}><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></div>
     <div hidden={tab !== "同步划线"}><Highlights used={used} submit={submitHighlights}/></div>
     </> : <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
       disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
@@ -255,14 +281,22 @@ export default function DraftEditor({ draft }: { draft: Draft }) {
       <button onClick={() => navigator.clipboard.writeText(editor.current!.getText())}>复制本页文字</button></p>}
     {(status === "操作失败" || status === "删除失败") && <p role="alert">操作未完成，请重试。</p>}
     <div className="sheet" ref={mount}/>
+    {insight && <Insight source={insight} close={() => setInsight(undefined)} onSave={updated => {
+      sources.set(updated.id, updated);
+      // Citations are atomic views. Refresh every occurrence without rewriting the manuscript.
+      mount.current?.querySelectorAll(`[data-material="${updated.id}"]`).forEach(block => {
+        block.querySelector(".insight")!.textContent = updated.personalInsight;
+        block.querySelector("button")!.textContent = updated.personalInsight ? "编辑个人理解" : "添加个人理解";
+      });
+    }}/>}
     </div>
     <dialog ref={dialog} aria-label="研究问题">
-      <form key={editing?.id ?? "new"} onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>
-        <h2>{editing ? "修改问题" : "添加问题"}</h2>
+      <form key={JSON.stringify(editing)} onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>
+        <h2>{editing?.id ? "修改问题" : "添加问题"}</h2>
         <label>研究问题<input name="title" required maxLength={200} defaultValue={editing?.title} placeholder="你想弄清楚什么？"/></label>
         <label>研究方向<input name="direction" maxLength={50} defaultValue={editing?.direction} placeholder="例如，心理学"/></label>
         <label>检索词<input name="keywords" defaultValue={editing?.keywords.join("、")} placeholder="用顿号或逗号分隔"/></label>
-        {invalid && <p role="alert">请填写问题，检索词最多 30 个，每个不超过 80 字。</p>}
+        {invalid && <p role="alert">请填写不重复的问题，检索词最多 30 个，每个不超过 80 字。</p>}
         <div className="buttons"><button type="button" onClick={() => dialog.current?.close()}>取消</button>
           <button className="primary">确认</button></div>
       </form>

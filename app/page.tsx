@@ -43,9 +43,9 @@ async function workspace(section: string, id: string | undefined, published: boo
 }
 
 export default async function Home({ searchParams }: {
-  searchParams: Promise<{ view?: string; id?: string; status?: string }>;
+  searchParams: Promise<{ view?: string; id?: string; status?: string; research?: string }>;
 }) {
-  const { view, id, status } = await searchParams;
+  const { view, id, status, research } = await searchParams;
   const published = status === "published";
   const active = [...sections, recentSection].find(item => item.id === view) ?? sections[0];
   const data = await workspace(active.id, id, published).catch(() => null);
@@ -77,7 +77,7 @@ export default async function Home({ searchParams }: {
           <span className={data ? "ready" : "failed"}>{data ? "本地数据库已连接" : "数据库不可用"}</span>
         </header>
         <div className="content">
-          {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft}/> : data?.library ? <LibraryView initial={data.library}/> : data?.board ? <Discovery initial={data.board}/> : <>
+          {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft} startResearch={research === "1"}/> : data?.library ? <LibraryView initial={data.library}/> : data?.board ? <Discovery initial={data.board}/> : <>
           <h1>{active.label}</h1>
           {id && data?.rows && <p role="alert">稿件已删除或状态已改变，请查看最近编辑或归档。</p>}
           {view === "archive" && <div className="tabs">
