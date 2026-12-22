@@ -1,0 +1,110 @@
+import { createHash } from "node:crypto";
+import { and, desc, eq } from "drizzle-orm";
+import type { JSONContent } from "@tiptap/core";
+import { z } from "zod";
+import { articles, materials, articleMaterials } from "../../lib/db/schema";
+import { persist, type DB, type Tx } from "../drafts/store";
+import { references } from "../drafts/document";
+
+const source = { highlightedAt: materials.highlightedAt, personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
+export function favorites(db: DB) {
+  return db.select(source).from(materials).where(eq(materials.isFavorite, true))
+    .orderBy(desc(materials.createdAt), desc(materials.id));
+}
+
+export function citations(db: DB, id: number) {
+  return db.select(source).from(articleMaterials).innerJoin(materials, eq(materials.id, articleMaterials.materialId))
+    .where(eq(articleMaterials.articleId, id));
+}
+
+export async function targets(db: DB) {
+  const rows = await db.select({ id: articles.id, title: articles.title, revision: articles.revision,
+    updatedAt: articles.updatedAt, materialId: articleMaterials.materialId }).from(articles)
+    .leftJoin(articleMaterials, eq(articles.id, articleMaterials.articleId))
+    .where(eq(articles.status, "editing")).orderBy(desc(articles.updatedAt), desc(articles.id));
+  const list = new Map<number, Omit<typeof rows[number], "materialId"> & { used: number[] }>();
+  for (const { materialId, ...row } of rows) {
+    if (!list.has(row.id)) list.set(row.id, { ...row, used: [] });
+    if (materialId !== null) list.get(row.id)!.used.push(materialId);
+  }
+  return [...list.values()];
+}
+
+export type Target = Awaited<ReturnType<typeof targets>>[number];
+const key = z.object({ id: z.int().positive(), revision: z.int().nonnegative() });
+export type Destination = z.infer<typeof key>;
+
+async function manuscript(tx: Tx, target: Destination, status: "editing" | "draft") {
+  const { id, revision } = key.parse(target);
+  return tx.select().from(articles).where(and(eq(articles.id, id), eq(articles.status, status),
+    eq(articles.revision, revision))).get();
+}
+
+function insert(doc: JSONContent, ids: number[], section?: string) {
+  const used = references(doc, section);
+  const fresh = ids.filter(id => !used.has(id));
+  if (!fresh.length) return false;
+  const blocks = doc.content!;
+  let index = blocks.length;
+  if (section) {
+    const start = blocks.findIndex(n => n.type === "question" && n.attrs?.id === section);
+    if (start < 0) throw Error("Missing section");
+    const next = blocks.findIndex((n, i) => i > start && n.type === "question");
+    if (next >= 0) index = next;
+  }
+  if (blocks[index - 1]?.type === "paragraph" && !blocks[index - 1].content) index--;
+  blocks.splice(index, 0, ...fresh.map(materialId => ({ type: "citation", attrs: { materialId } })));
+  if (blocks.at(-1)?.type === "citation") blocks.push({ type: "paragraph" });
+  return true;
+}
+
+export function appendFavorite(db: DB, target: Destination, id: number) {
+  return db.transaction(async tx => {
+    const row = await manuscript(tx, target, "editing");
+    if (!row) return null;
+    const found = await tx.select({ id: materials.id }).from(materials)
+      .where(and(eq(materials.id, z.int().positive().parse(id)), eq(materials.isFavorite, true))).get();
+    if (!found) return null;
+    const doc = JSON.parse(row.content);
+    return insert(doc, [id]) ? persist(tx, row, doc) : row.revision;
+  });
+}
+
+const selectionSchema = z.object({
+  bookTitle: z.string().trim().min(1).max(300), chapter: z.string().trim().max(300),
+  key: z.string().min(1).max(2048), highlightedAt: z.int().nonnegative(),
+}).strict();
+export type Selection = z.infer<typeof selectionSchema>[];
+
+export async function applyHighlights(db: DB, selection: Selection,
+  target?: Destination & { section: string }) {
+  const chosen = z.array(selectionSchema).min(1).max(50).parse(selection);
+  return db.transaction(async tx => {
+    const row = target && await manuscript(tx, target, "draft");
+    if (target && !row) return null;
+    const entries = [];
+    for (const { key, ...choice } of chosen) {
+      const highlightId = createHash("sha256").update(key).digest("hex");
+      const [entry] = await tx.insert(materials).values({
+        ...choice, bookId: "weread-local", highlightId, createdAt: Math.floor(Date.now() / 1000), isFavorite: !target,
+      }).onConflictDoUpdate({
+        target: [materials.bookId, materials.highlightId],
+        set: { bookTitle: choice.bookTitle, chapter: choice.chapter, isFavorite: target ? undefined : true },
+      }).returning(source);
+      entries.push(entry);
+    }
+    if (!row || !target) return { entries };
+    const doc = JSON.parse(row.content);
+    const changed = insert(doc, [...new Set(entries.map(e => e.id))], z.string().parse(target.section));
+    const revision = changed ? await persist(tx, row, doc) : row.revision;
+    if (revision === null) throw Error("Stale revision");
+    return { entries, doc, revision };
+  });
+}
+
+export async function saveInsight(db: DB, id: number, previous: string, value: string) {
+  const personalInsight = z.string().trim().max(3000).parse(value);
+  return db.update(materials).set({ personalInsight }).where(and(
+    eq(materials.id, z.int().positive().parse(id)), eq(materials.personalInsight, z.string().parse(previous)),
+  )).returning(source).get();
+}

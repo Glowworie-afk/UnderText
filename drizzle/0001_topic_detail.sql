@@ -1,0 +1,1 @@
+ALTER TABLE `topics` ADD `detail` text;

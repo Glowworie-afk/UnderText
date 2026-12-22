@@ -1,7 +1,7 @@
 "use server";
 
 import { database } from "../../lib/db";
-import { createOrResume, writeDraft, removeDraft, type Version } from "./store";
+import { advance, createOrResume, writeDocument, removeDraft, type Version } from "./store";
 
 export async function begin(form: FormData) {
   let row;
@@ -15,10 +15,14 @@ export async function begin(form: FormData) {
   return { id: row.id };
 }
 
-export async function save(input: Version, doc: string) {
-  return writeDraft(await database(), input, JSON.parse(doc));
+export async function save(input: Version, doc: string, title: string) {
+  return writeDocument(await database(), input, JSON.parse(doc), title);
 }
 
 export async function discard(input: Version) {
   return removeDraft(await database(), input);
+}
+
+export async function transition(input: Version) {
+  return advance(await database(), input);
 }

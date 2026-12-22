@@ -12,6 +12,7 @@ export const topics = sqliteTable("topics", {
   title: text().notNull(),
   url: text(),
   rank: integer(),
+  detail: text(),
   sourcePublishedAt: integer("source_published_at"),
   firstSeenAt: integer("first_seen_at").notNull(),
   lastSeenAt: integer("last_seen_at").notNull(),

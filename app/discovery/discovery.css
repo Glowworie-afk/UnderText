@@ -1,0 +1,34 @@
+.discovery h1 { border: 0; margin: 14px 0 4px; padding: 0; }
+.discovery .buttons input { width: min(180px, 42vw); padding: 7px 10px; font-size: 14px; }
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: 0 22px; margin-top: 24px; border-bottom: 1px solid var(--edge); }
+.filters button { padding: 12px 0; border: 0; border-radius: 0; color: var(--muted); }
+.filters button[aria-pressed=true] { color: inherit; background: white; box-shadow: inset 0 -2px; font-weight: 650; }
+.filters select { margin-left: auto; background: white; padding: 7px; color: inherit; border-radius: 6px; border: 1px solid var(--edge); }
+[data-source=weibo] { --platform: #c63522; }
+[data-source=zhihu] { --platform: #2267b1; }
+[data-source=bilibili] { --platform: #c54170; }
+[data-source=douban] { --platform: #26724d; }
+[data-source=xiaohongshu] { --platform: #bf3838; }
+.filters [data-source]::before { content: ""; width: 7px; height: 7px; background: var(--platform); border-radius: 50%; }
+.notice { margin: 14px 0 22px; }
+.discovery small { font-size: 12px; }
+.group { margin-bottom: 16px; }
+.group summary { cursor: pointer; }
+.group > summary { padding: 10px 15px; border-radius: 7px; background: #f6f6f4; font-weight: 600; }
+.group > summary small { font-weight: 400; }
+.group > summary small:last-child { display: inline-block; margin-left: 16px; }
+.topic { display: flex; align-items: flex-start; border-bottom: 1px solid var(--edge); padding: 0 4px 0 12px; }
+.topic details { flex: 1; min-width: 0; }
+.topic summary { list-style: none; position: relative; padding: 12px 32px 12px 0; overflow-wrap: anywhere; font-size: 16px; }
+.topic summary::-webkit-details-marker { display: none; }
+.topic summary small { display: block; margin-bottom: 5px; }
+.topic summary b { padding: 2px 6px; margin-right: 8px; color: var(--platform); background: color-mix(in srgb, var(--platform) 8%, white); border-radius: 4px; }
+.topic summary svg { position: absolute; top: 42%; right: 8px; color: var(--muted); }
+.topic [open] summary svg { transform: rotate(180deg); }
+.topic .star { margin-top: 20px; background: transparent; border: none; color: #868680; }
+.topic .star[aria-pressed=true] { color: #b84a23; }
+.topic:hover, .preview { background: #fafaf8; }
+.preview { padding: 14px 18px; margin-bottom: 12px; border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.preview p { border-left: 2px solid #c9ae92; padding-left: 14px; margin: 0; white-space: pre-line; }
+.preview .row { margin-top: 14px; }
+.preview a { color: inherit; display: flex; gap: 6px; align-items: center; text-decoration: none; }

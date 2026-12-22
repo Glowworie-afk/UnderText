@@ -23,7 +23,7 @@ export async function openDatabase(filename: string) {
 let connection: ReturnType<typeof openDatabase> | undefined;
 
 export function database() {
-  connection ??= openDatabase(join(process.cwd(), "data", "undertext.sqlite")).catch(error => {
+  connection ??= openDatabase(process.env.UNDERTEXT_DB_PATH || join(process.cwd(), "data", "undertext.sqlite")).catch(error => {
     connection = undefined;
     throw error;
   });
