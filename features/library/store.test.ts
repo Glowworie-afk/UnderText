@@ -131,6 +131,7 @@ it("places a saved source between text at the caret without duplicating or losin
   const [favorite] = await favorites(db);
   const target = { ...await read(draft.id), section: "", caret: 2 };
   const result = await applyHighlights(db, favorite.id, target);
+  expect(Object.getPrototypeOf(result?.doc.content[1].attrs)).toBe(Object.prototype);
   expect(result?.doc.content).toMatchObject([
     { content: [{ text: "前" }] }, { type: "citation" }, { content: [{ text: "后" }] },
   ]);

@@ -55,7 +55,8 @@ function insert(doc: JSONContent, ids: number[], section?: string, caret?: numbe
     const tr = new Transform(root).insert(pos, nodes);
     if (!tr.docChanged) throw Error("Invalid insertion point");
     if (tr.doc.lastChild?.isAtom) tr.insert(tr.doc.content.size, schema.nodes.paragraph.create());
-    doc.content = tr.doc.toJSON().content;
+    // ProseMirror attributes have a null prototype. Server Actions require plain objects.
+    doc.content = structuredClone(tr.doc.toJSON().content);
     return true;
   }
   const used = references(doc, section);
