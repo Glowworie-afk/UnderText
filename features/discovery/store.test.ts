@@ -75,3 +75,12 @@ it("preserves large question IDs as strings and drops unrelated links", () => {
     { target: { ...target, link: { url: "javascript:evil" } } }] }))
     .toMatchObject([{ externalKey: "2117545128818765993", url, detail: "摘要" }]);
 });
+
+it("Weibo keeps real ranks, skips ads and duplicates, and encodes search links", () => {
+  const rows = parseFeed("weibo", { data: { realtime: [
+    { word: "广告", is_ad: 1, realpos: 1 }, { word: "A&B", realpos: 2 },
+    { word: "A&B", realpos: 3 }, { word: "无排名" },
+  ] } });
+  expect(rows).toEqual([{ source: "weibo", externalKey: "A&B", title: "A&B",
+    rank: 2, detail: null, url: "https://s.weibo.com/weibo?q=A%26B" }]);
+});

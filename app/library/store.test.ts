@@ -104,3 +104,20 @@ it("keeps separate marks from one chapter and preserves later insights across sy
   expect(stored[0].highlightId).not.toBe(note.key);
   await expect(applyHighlights(db, [{ ...note, excerpt: "不应保存" } as typeof note])).rejects.toThrow();
 });
+
+it("restores the same manuscript and source after archiving and reopening the database", async () => {
+  const draft = await manuscript("雨天的图书馆");
+  await applyHighlights(db, [notes[0]], { ...draft, section: "" });
+  const [source] = await citations(db, draft.id);
+  await saveInsight(db, source.id, "", "试写笔记");
+  for (const status of ["editing", "archived", "published", "archived"]) {
+    expect(await advance(db, await read(draft.id))).toBe(status);
+  }
+  db.$client.close();
+  db = await openDatabase(join(folder, "test.sqlite"));
+  const restored = await read(draft.id);
+  expect(restored.status).toBe("archived");
+  expect(references(JSON.parse(restored.content))).toEqual(new Set([source.id]));
+  expect(await citations(db, draft.id)).toEqual([{ ...source, personalInsight: "试写笔记" }]);
+  expect((await db.$client.execute("PRAGMA foreign_key_check")).rows).toEqual([]);
+});

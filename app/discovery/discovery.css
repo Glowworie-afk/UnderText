@@ -4,6 +4,7 @@
 .filters button { padding: 12px 0; border: 0; border-radius: 0; color: var(--muted); }
 .filters button[aria-pressed=true] { color: inherit; background: white; box-shadow: inset 0 -2px; font-weight: 650; }
 .filters select { margin-left: auto; background: white; padding: 7px; color: inherit; border-radius: 6px; border: 1px solid var(--edge); }
+[data-source=weibo] { --platform: #c63522; }
 [data-source=zhihu] { --platform: #2267b1; }
 [data-source=bilibili] { --platform: #c54170; }
 [data-source=douban] { --platform: #26724d; }

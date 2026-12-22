@@ -7,8 +7,11 @@ import { favorite, openTopic } from "./actions";
 import "./discovery.css";
 
 const platforms = [
-  ["zhihu", "知乎", "热榜"], ["bilibili", "B 站", "热搜"],
-  ["douban", "豆瓣", "近期热门电影"], ["xiaohongshu", "小红书", "手动添加"],
+  ["weibo", "微博", "热搜"], ["bilibili", "B 站", "热搜"],
+  ["douban", "豆瓣", "近期热门电影"],
+] as const;
+const savedPlatforms = [
+  ...platforms, ["zhihu", "知乎", "热榜"], ["xiaohongshu", "小红书", "手动添加"],
 ] as const;
 const date = (seconds: number) => new Date(seconds * 1000).toLocaleString("zh-CN", {
   month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
@@ -72,7 +75,7 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
 
   const visible = rows.filter(r => (!source || source === r.source) &&
     r.title.toLowerCase().includes(query.trim().toLowerCase()) &&
-    (saved ? r.isFavorite : r.source === "xiaohongshu" || !now || r.lastSeenAt >= now - hours * 3600));
+    (saved ? r.isFavorite : platforms.some(([key]) => key === r.source) && (!now || r.lastSeenAt >= now - hours * 3600)));
   return <section className="discovery">
     <div className="row">
       <h1>热点发现</h1>
@@ -90,7 +93,6 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
     <div className="filters">
       <button aria-pressed={!source} onClick={() => setSource("")}>全部平台</button>
       {platforms.map(([key, label]) => <button key={key} data-source={key}
-        disabled={key === "xiaohongshu"} title={key === "xiaohongshu" ? "暂未开放" : undefined}
         aria-pressed={source === key} onClick={() => setSource(key)}>{label}</button>)}
       {!saved && <select aria-label="时间范围" value={hours} onChange={e => setHours(Number(e.target.value))}>
         {[24,48,72].map(n => <option key={n} value={n}>近 {n} 小时</option>)}
@@ -99,12 +101,12 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
     {!saved && <div className="notice"><small>按最近采集时间筛选，切换后立即生效。刷新只获取当前榜单，无法补采历史。</small></div>}
     {error && <p role="alert">{error}</p>}
     {!visible.length && !loading && <p>{saved ? "暂无符合条件的收藏" : "暂无匹配的热点，可调整筛选或自定义选题。"}</p>}
-    {platforms.map(([key, label, type]) => {
+    {(saved ? savedPlatforms : platforms).map(([key, label, type]) => {
       const items = visible.filter(r => r.source === key);
-      if ((key === "xiaohongshu" && !items.length) || (source && source !== key) || (!items.length && (saved || query.trim()))) return null;
+      if ((source && source !== key) || (!items.length && (saved || query.trim()))) return null;
       const last = rows.find(r => r.source === key);
       const manual = key === "xiaohongshu";
-      const state = manual || !report ? "" : !report.enabled.includes(key) ? "自动采集未启用"
+      const state = saved || !report ? "" : !report.enabled.includes(key) ? "自动采集未启用"
         : report.failed.includes(key) ? "更新失败" : "";
       return <details key={key} open className="group" data-source={key}>
         <summary>{label}　<small>{type} · {items.length} 条</small>

@@ -91,8 +91,6 @@ small, .draft a { color: var(--muted); font-size: 14px; }
 .citation p { margin: 0; }
 .citation.ProseMirror-selectednode { outline: 2px solid #b8a07b; }
 .catalog { max-height: 42vh; overflow: auto; line-height: 2.1; }
-.materials .source-note { margin: 14px 0; padding: 14px; background: #f8f8f6; border-radius: 8px; }
-.materials .source-note input { margin-bottom: 12px; }
 .research { border-bottom: 1px solid var(--edge); padding-bottom: 22px; margin-bottom: 24px; }
 .research .row { margin: 14px 0 8px; }
 .research .tools { margin-top: 12px; }

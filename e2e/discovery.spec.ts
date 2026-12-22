@@ -12,7 +12,8 @@ test("filters by last observation without fetching again and pauses Xiaohongshu"
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "添加小红书笔记" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "小红书", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^(知乎|小红书)$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "微博", exact: true })).toBeEnabled();
   const items = page.getByText(/小时前的热点$/);
   await expect(items).toHaveCount(3);
   await page.getByLabel("时间范围").selectOption("24");

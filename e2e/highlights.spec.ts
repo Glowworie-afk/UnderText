@@ -8,6 +8,15 @@ test("shows only WeRead sync and reports offline status", async ({ page }) => {
   await button("进入工作区").click();
   await button("同步划线").click();
   for (const name of ["微信读书", "手动登记", "模拟数据"]) await expect(button(name)).toHaveCount(0);
+  const range = page.getByLabel("微信读书划线时间");
+  await expect(range).toHaveValue("3");
+  await expect(range.locator("option")).toHaveText(["近 3 天", "近 7 天"]);
   await button("同步微信读书划线").click();
   await expect(page.getByText(/已启用离线模式/)).toBeVisible();
+  await button("编辑板").click();
+  const editor = page.getByRole("textbox", { name: "编辑板" });
+  await editor.fill("离线仍可保存");
+  await expect(page.getByRole("status")).toHaveText("已保存");
+  await page.reload();
+  await expect(editor).toHaveText("离线仍可保存");
 });

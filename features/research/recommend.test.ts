@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { localModel, ModelError, type Generate } from "./model";
+import { ask, localModel, ModelError, type Generate } from "./model";
 import { requestSchema, research, type Batch } from "./recommend";
 
 const signal = new AbortController().signal;
@@ -88,4 +88,38 @@ test("retries an empty title-only suggestion once without adding invented backgr
   expect(generate.mock.calls[1][1]).toMatchObject({ topic: "加入社群", background: "" });
   expect(await research(queryWithTopic(), generate, signal)).toEqual({ questions: [] });
   expect(generate).toHaveBeenCalledTimes(4);
+});
+
+test("constrains the local model to the requested book and chapter fields", async () => {
+  vi.stubEnv("OLLAMA_MODEL", "local");
+  const formats: string[] = [];
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: {} });
+    const format = JSON.parse(String(init.body)).response_format;
+    const field = format.json_schema.name === "P03" ? "bookIds" : "selections";
+    expect(format.type).toBe("json_schema");
+    expect(format.json_schema.schema.required).toEqual([field]);
+    const items = format.json_schema.schema.properties[field].items;
+    if (field === "bookIds") expect(new Set(items.enum)).toEqual(new Set(["001", "32"]));
+    else {
+      expect(items.properties.bookId.const).toBe("001");
+      expect(new Set(items.properties.chapterUids.items.enum)).toEqual(new Set(["02", "3"]));
+    }
+    formats.push(field);
+    return Response.json({ choices: [{ index: 0, finish_reason: "stop",
+      message: { role: "assistant", content: JSON.stringify({ [field]: [] }) } }] });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const generate = await localModel(signal);
+  await ask(generate, "P03", { books: [{ bookId: "001" }, { bookId: "32" }] });
+  await ask(generate, "P04", { books: [{ bookId: "001", chapters: [{ chapterUid: "02" }, { chapterUid: "3" }] }] });
+  expect(formats).toEqual(["bookIds", "selections"]);
+  await expect(ask(async () => ({ selections: [1] }), "P04", query)).rejects.toThrow("筛选章节");
+});
+
+test("keeps only verified matches from mixed recommendations", async () => {
+  mockBooks();
+  const batch = await research(query, async task => task === "P03" ? { bookIds: ["fake", "1"] } :
+    { selections: [{ bookId: "1", chapterUids: ["explanation", "3"] }] }, signal) as Batch;
+  expect(batch.results).toEqual([{ title: "书1", paths: [["上篇", "第一章", "社群"]] }]);
 });

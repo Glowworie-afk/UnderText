@@ -30,7 +30,11 @@ it("preserves three levels and rejects another book's catalog", async () => {
   await expect(chapters("b")).rejects.toThrow("不匹配");
 });
 
-it.each([1, 3, 7])("uses local midnight for %i calendar days across the Melbourne DST change", async days => {
+it("rejects the retired today-only filter", async () => {
+  await expect(recentHighlights(1)).rejects.toThrow("近 3 天或近 7 天");
+});
+
+it.each([3, 7])("uses local midnight for %i calendar days across the Melbourne DST change", async days => {
   const now = new Date(2026, 9, 7, 12);
   const since = new Date(2026, 9, 8 - days).getTime() / 1000;
   const to = now.getTime() / 1000;
@@ -59,4 +63,13 @@ it("does not send requests without credentials and allows retry after timeout", 
   await expect(searchBooks("测试")).rejects.toMatchObject({ name: "TimeoutError" });
   reply({ results: [] });
   expect((await searchBooks("测试")).books).toEqual([]);
+});
+
+it("permits manual search without a model and reports expired authorization", async () => {
+  vi.stubEnv("OLLAMA_MODEL", "");
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  await expect(searchBooks("测试")).rejects.toThrow("授权");
+  reply({ results: [{ books: [{ searchIdx: 1, bookInfo: { bookId: "a", title: "测试" } }] }] });
+  expect((await searchBooks("测试")).books[0].title).toBe("测试");
+  expect(fetcher.mock.calls.every(([url]) => url === "https://i.weread.qq.com/api/agent/gateway")).toBe(true);
 });

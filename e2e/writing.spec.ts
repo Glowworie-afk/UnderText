@@ -109,3 +109,18 @@ test("confirms research terms and isolates delayed recommendations by question",
   await expect(board).toContainText(questions[1].question);
   await expect(board).toContainText("保留这段笔记");
 });
+
+test("preserves conflicting edits without overwriting a newer revision", async ({ page, context }) => {
+  await begin(page, "双窗口保存");
+  const stale = await context.newPage();
+  await stale.goto(page.url());
+  const board = stale.getByRole("textbox", { name: "编辑板" });
+  await expect(board).toBeVisible();
+  await page.getByRole("textbox", { name: "编辑板" }).fill("新版本");
+  await expect(page.getByRole("status")).toHaveText("已保存");
+  await board.fill("旧窗口的内容");
+  await expect(stale.getByRole("status")).toHaveText("版本冲突");
+  await expect(board).toHaveText("旧窗口的内容");
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "编辑板" })).toHaveText("新版本");
+});

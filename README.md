@@ -2,19 +2,11 @@
 
 A local-first Chinese writing workspace for researching a topic, collecting reading highlights, and drafting articles.
 
-**M5 · WeRead.** Set `WEREAD_API_KEY` in the ignored local file `.env.local` and restart the server. Only the server uses the key. In a draft, open 推荐章节 to search by a confirmed keyword, load more results, filter chapter titles and open the supplied book link. AI ranking is planned for M6. No manuscript text is sent.
+A writer can start with a public trend or a question, find relevant chapters, attach citations and turn one draft into an archived article. The interface is in Simplified Chinese.
 
-Under 同步划线, choose 微信读书 and sync today or the last seven local calendar days. Highlights are transient. Confirm the source and write a personal interpretation to bookmark or insert it. SQLite stores the confirmed book title, chapter and interpretation without WeRead excerpts or external IDs. Use 手动登记 offline. Repeating an identical manual record reuses it. Changes to any of these fields create a separate record.
+## Architecture
 
-**M4 · Highlights and citations.** Open a draft in 写作工作区, choose 同步划线 → 模拟数据 and click 同步模拟划线. Select 今天 or 近 7 天. The sample books and excerpts are fictional. Only collecting or inserting a selection saves it to local SQLite. In 素材库, select an unarchived article from 最近编辑 before inserting. Removing a bookmark leaves citations intact.
-
-**M3 · Topic discovery.** 热点发现 groups observed Bilibili searches and recent Douban films. Search titles, switch between 24, 48 and 72 hours, or add a Xiaohongshu note manually. 选题收藏 saves a topic without creating a draft. 选题并找书 opens the associated manuscript. Book recommendations are planned for a later milestone.
-
-While discovery is open, the browser checks on entry and hourly. The server limits manual requests to once per source every two minutes per process. Time labels reflect collection, not publication. Missing intervals cannot be backfilled. Automatic cleanup excludes bookmarks, linked topics and manual notes. The adapters use the [NewsNow](https://github.com/ourongxing/newsnow/tree/a9e1fc0/server/sources) source mappings under its [MIT license](docs/NEWSNOW-LICENSE.txt). Third-party services may be unavailable or change independently.
-
-Set `UNDERTEXT_OFFLINE=1` in .env.local and restart to disable all feed requests. Zhihu is disabled by default. Only set `UNDERTEXT_ZHIHU=1` after verifying permitted, no-cost access. No account credentials are required by the adapters.
-
-**Local writing and archives.** Choose 自定义选题 to create a topic or resume a matching draft. Open 写作工作区 to switch drafts. Add research questions, directions, and keywords above the shared rich-text editor. Edits save locally after two seconds of inactivity. If a conflict occurs, copy the current text before refreshing. Choose 保存为文章 to continue the same manuscript in 最近编辑. Edit the title and body, then choose 保存并归档 to move it to 归档 → 未发布. Archived articles remain editable. Marking an article 已发布 only updates the local record. The [UI prototypes](docs/UI_DESIGN.md) illustrate the intended workflow with synthetic data.
+Next.js App Router serves the UI and local API on loopback. Tiptap edits a single document. Server Actions save revisions through Drizzle and SQLite. The same manuscript ID follows the article from draft to archive. Route Handlers run cancellable research tasks. The Vercel AI SDK calls local Ollama, and Zod validates the results against actual catalog IDs.
 
 ## Local development
 
@@ -30,6 +22,34 @@ Open [127.0.0.1:3000](http://127.0.0.1:3000). No credentials, external accounts,
 
 The first page request creates `data/undertext.sqlite` and applies pending migrations. The database stays on this computer. Keep the data directory private. If initialization fails, check directory permissions and the migration files. Never delete a personal database to fix a migration issue.
 
+## Try it without credentials
+
+After installing dependencies, run `UNDERTEXT_OFFLINE=1 npm run dev` in a terminal and keep it open. The following example is fictional.
+
+1. Click **自定义选题** (New topic), enter **雨天的图书馆** (The library on a rainy day) and choose **进入工作区**.
+2. In **编辑板** (Draft), type *窗外的雨声盖过了翻书声。* Wait for **已保存** (Saved) and refresh to check that the sentence remains.
+3. Choose **保存为文章** (Save as article). Edit the same document under **最近编辑** (Recent), then choose **保存并归档** (Archive).
+4. Find it in **归档 → 未发布** (Archive → Unpublished). **标记已发布** only updates the local record.
+
+## Optional integrations
+
+Set these variables in an ignored `.env.local` and restart the server. Keep keys, private notes and SQLite files out of Git.
+
+| Setting | Effect |
+| --- | --- |
+| `UNDERTEXT_OFFLINE=1` | Skip news, chart refreshes and WeRead. Local editing remains available. |
+| `UNDERTEXT_NEWS_DISABLED=1` | Skip background searches while keeping charts and WeRead available. |
+| `WEREAD_API_KEY` | Enable book search, chapter lists and highlight sync. |
+| `OLLAMA_MODEL` | Use an installed local model such as `qwen3.5:4b` at `127.0.0.1:11434`. No paid fallback. |
+
+**Discovery.** 热点发现 shows Weibo trending searches alongside Bilibili and Douban observations using [NewsNow source mappings](https://github.com/ourongxing/newsnow/tree/a9e1fc0/server/sources) ([MIT license](docs/NEWSNOW-LICENSE.txt)). The 24/48/72-hour filters use the last observed time. Missing periods cannot be backfilled. Zhihu and Xiaohongshu tabs are hidden. Existing favorites remain accessible.
+
+**Research.** 研究取材 searches Google News and Bing with the public chart title only. Manual topics skip this step. Treat snippets as unverified. Add your own question or accept a suggestion. Confirm up to five terms before sending them to WeRead. Recommendations use catalog entries only. A batch can take over a minute, time out or contain no matches. Use manual book search without Ollama. Refreshing clears temporary recommendations.
+
+**Reading.** 同步划线 shows the last three or seven local calendar days. Selected references store the book, chapter, time and a deduplication digest. The excerpt is temporary. Add a shared note in the editor or 素材库 (Library). Removing a bookmark preserves existing citations.
+
+**Recovery.** On save failure, keep the tab open and choose 重试保存. On a revision conflict, copy the unsaved text before refreshing.
+
 ## Verification
 
 - `npm run check` runs TypeScript, ESLint, Vitest, and a production build. CI runs the same command after a clean install.
@@ -41,3 +61,10 @@ The first page request creates `data/undertext.sqlite` and applies pending migra
 ## Design
 
 [Requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+
+## Development and releases
+
+Open an issue with acceptance criteria, then branch from main using a feature/ or fix/ prefix.
+Link the issue in a pull request, review the diff and wait for the check job before merging.
+Use English Conventional Commits. Verify affected workflows with synthetic data.
+For releases, update the package version and [changelog](CHANGELOG.md), then tag the tested main commit and publish GitHub release notes.

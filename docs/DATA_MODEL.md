@@ -130,10 +130,10 @@ CREATE INDEX idx_material_usage ON article_materials(material_id, article_id);
 |articles.published_at / published_url|手动标记时写入时间及可选链接。建议改回未发布时清空两项，确认前说明影响。本设计不保留发布历史。|
 |articles.angle / tags / title_examples / cover_*|沿用已有的可选写作辅助字段，不参与状态切换，图片仅保存相对路径。|
 |reading_materials|同一条划线供多篇稿件使用。只有点击收藏或插入才创建。is_favorite 独立控制素材库可见性，和 topics.is_favorite 无关。|
-|reading_materials.excerpt|仅在允许时保存选中原文。出处、原文和个人理解分开。书籍与章节标识联合定位目录，章节名称和位置可补录。|
+|reading_materials.excerpt|仅在允许时保存选中原文。出处、原文和个人理解分开。书籍与章节标识联合定位目录，同步划线的书名和章节按来源保存，不提供手动修改。|
 |article_materials|每篇稿件与同一素材只建一条关系。同一素材若在不同问题下出现多次，移除最后一个引用节点时才删除关系。|
 
-本机单账号下按 book_id 与 highlight_id 去重。同一本书同一章节可有多条划线。手工登记可留空外部标识，SQLite 允许多行 NULL，应用不能依赖此唯一键对手工记录去重。外部标识不能保存时只做会话内去重，跨会话复用时选择已有素材。
+本机单账号下按 book_id 与 highlight_id 去重。微信读书来源以 weread-local 为本地命名空间，使用书籍与划线组合标识的 SHA-256 摘要去重，不保存原始标识或原文。划线时间用于区分同章记录，个人理解可后补。同一本书同一章节可有多条划线。手工登记可留空外部标识，SQLite 允许多行 NULL，应用不能依赖此唯一键对手工记录去重。外部标识不能保存时只做会话内去重，跨会话复用时选择已有素材。
 
 ## 3. 写入与状态约束
 
@@ -180,7 +180,7 @@ WHERE id = :id AND status = 'draft' AND revision = :expected;
 
 ```sql
 DELETE FROM topics
-WHERE source IN ('zhihu', 'bilibili', 'douban')
+WHERE source IN ('weibo', 'zhihu', 'bilibili', 'douban')
   AND last_seen_at < :cutoff
   AND is_favorite = 0
   AND NOT EXISTS (SELECT 1 FROM articles WHERE articles.topic_id = topics.id);

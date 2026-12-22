@@ -23,7 +23,7 @@ type Input = z.infer<typeof requestSchema>;
 type Book = z.infer<typeof candidate>;
 type Pick = { title: string; paths: string[][] };
 const unique = <T>(items: T[]) => [...new Set(items)];
-function invalid(): never { throw new ModelError("模型返回了无效的书籍或章节标识，本批未采用。"); }
+function invalid(stage: string): never { throw new ModelError(stage + "没有可核对的标识，请重试或手动搜书。"); }
 
 export function paths(rows: Awaited<ReturnType<typeof chapters>>) {
   const stack: typeof rows = [];
@@ -39,7 +39,7 @@ async function select(generate: Generate, query: z.infer<typeof focus> & { keywo
   const selected: string[][] = [];
   for (let i = 0; i < rows.length && selected.length < 3;) {
     signal.throwIfAborted();
-    const group = [];
+    const group: typeof rows = [];
     let size = 0;
     while (i < rows.length && size < 4500) {
       const row = rows[i++];
@@ -48,11 +48,12 @@ async function select(generate: Generate, query: z.infer<typeof focus> & { keywo
     }
     const { bookId, title } = book;
     const { selections } = await ask(generate, "P04", { ...query, books: [{ bookId, title, chapters: group }] });
-    if (selections.length > 1 || selections.some(s => s.bookId !== bookId)) invalid();
-    for (const uid of unique(selections[0]?.chapterUids ?? [])) {
-      const match = group.find(c => c.chapterUid === uid) ?? invalid();
-      selected.push(match.path);
-    }
+    const choice = selections[0];
+    if (!choice) continue;
+    if (choice.bookId !== bookId) invalid("筛选章节时");
+    const matches = unique(choice.chapterUids).flatMap(uid => group.find(c => c.chapterUid === uid) ?? []);
+    if (!matches.length) invalid("筛选章节时");
+    selected.push(...matches.map(c => c.path));
   }
   return selected.slice(0, 3);
 }
@@ -76,7 +77,7 @@ export async function research(input: Input, generate: Generate, signal: AbortSi
   const query = { direction, question, keywords };
   const state: Cache = input.cache ? structuredClone(input.cache) :
     { pool: [], ranked: [], seen: [], cursors: keywords.map(() => 0) };
-  if (state.cursors.length !== keywords.length) invalid();
+  if (state.cursors.length !== keywords.length) throw new ModelError("检索词已变化，请重新搜索。");
   if (!state.ranked.length) {
     if (!state.pool.length) {
       const known = new Set(state.seen);
@@ -98,7 +99,8 @@ export async function research(input: Input, generate: Generate, signal: AbortSi
     const books = state.pool.splice(0, 20);
     if (books.length) {
       const { bookIds } = await ask(generate, "P03", { ...query, books });
-      state.ranked = unique(bookIds).map(id => books.find(b => b.bookId === id) ?? invalid());
+      state.ranked = unique(bookIds).flatMap(id => books.find(b => b.bookId === id) ?? []);
+      if (bookIds.length && !state.ranked.length) invalid("筛选书籍时");
     }
   }
   const results: Pick[] = [];

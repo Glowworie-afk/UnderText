@@ -11,8 +11,7 @@ export async function POST(request: Request) {
   if (request.headers.get("x-undertext") !== "discovery") return new Response(null, { status: 403 });
   const force = new URL(request.url).searchParams.has("force");
   const db = await database();
-  const enabled: Feed[] = process.env.UNDERTEXT_OFFLINE === "1" ? [] : ["bilibili", "douban"];
-  if (enabled.length && process.env.UNDERTEXT_ZHIHU === "1") enabled.push("zhihu");
+  const enabled: Feed[] = process.env.UNDERTEXT_OFFLINE === "1" ? [] : ["weibo", "bilibili", "douban"];
   const batches = await Promise.all(enabled.map(async source => {
     const time = now();
     if (time - (lastAttempt.get(source) ?? 0) < (force ? 120 : 3600)) return;

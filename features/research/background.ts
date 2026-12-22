@@ -30,6 +30,7 @@ export function parseResults(xml: string): Source[] {
 export async function lookup(topic: { source: string; title: string }, signal: AbortSignal): Promise<Background> {
   if (!Object.hasOwn(feeds, topic.source)) return { sources: [], notice: "自定义选题仅使用本地背景。" };
   if (process.env.UNDERTEXT_OFFLINE === "1") return { sources: [], notice: "离线模式，已跳过联网检索。" };
+  if (process.env.UNDERTEXT_NEWS_DISABLED === "1") return { sources: [], notice: "已暂停新闻检索，使用本地背景。" };
   const title = topic.title.trim();
   const query = encodeURIComponent(title);
   // Overlapping pairs preserve unfamiliar Chinese names that word segmenters split.
