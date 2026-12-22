@@ -6,7 +6,18 @@ UnderText is a single-user, local-first writing workspace for Chinese-language a
 
 - Inspect the working tree and read the relevant sections of [product requirements](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), [data model](docs/DATA_MODEL.md) and [UI design](docs/UI_DESIGN.md).
 - Treat the HTML prototypes as interaction examples. Their mock data, browser storage and rendering code are specific to the prototypes.
-- Preserve unrelated edits and untracked files. Keep changes scoped to the requested behavior. Update the relevant document when an intentional change affects a documented contract.
+- Preserve unrelated edits and untracked files. Keep changes scoped to the requested behavior.
+
+## Scope control and design approval
+
+- Compare the request with the PRD and define observable acceptance criteria. Confirm scope changes before implementing them. An explicit user decision counts as confirmation. Keep undecided ideas in the backlog.
+- For major layouts, navigation or workflow changes, show a mockup or prototype and obtain approval before changing product code. Reuse an already approved design. Minor fixes within that design can proceed directly.
+
+## Documentation sync
+
+- Identify affected documents before editing. Flag conflicts and update only the sections affected by approved changes in the same PR.
+- Record product behavior in [PRD](docs/PRD.md), approved interactions in [UI design](docs/UI_DESIGN.md), module boundaries in [architecture](docs/ARCHITECTURE.md), schema changes in [data model](docs/DATA_MODEL.md), and model contracts in [prompt design](docs/PROMPT_DESIGN.md).
+- Update the [plan](docs/IMPLEMENTATION_PLAN.md) for milestone changes, [UAT](docs/UAT.md) for acceptance criteria and verified results, [README](README.md) for setup or usage, and [changelog](CHANGELOG.md) for releases. Use Git history for prior versions.
 
 ## Keep the implementation small
 
@@ -40,7 +51,10 @@ UnderText is a single-user, local-first writing workspace for Chinese-language a
 - Keep secrets, local environment files, SQLite files and sidecars, private media and personal notes out of Git, logs, fixtures and screenshots. Use synthetic data for demos and CI. Check repository ignore rules when initializing the app.
 - Publication controls update local records only. Never post to an external platform automatically.
 
-## Verify and hand off
+## Definition of done
+
+- For repository changes, link the issue and PR, review the diff and require passing CI before merge. Keep completion claims tied to the agreed scope.
+- Check each acceptance criterion against the implementation, tests and affected documentation. Report pending checks, failures and known limitations. Record manual UAT as passed only after user confirmation.
 
 - Discover commands from the package manifest, lockfile and CI configuration. Until the application is initialized, validate changed documentation, links and executable examples directly.
 - Run the relevant available type, lint, test and build checks. For data changes, exercise constraints with disposable SQLite data. For user flows, verify the affected path and a failure case. Prefer Vitest for rules and Playwright for browser workflows.
