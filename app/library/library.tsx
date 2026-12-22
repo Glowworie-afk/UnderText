@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Insight from "./insight";
-import { sourceLabel, type Source } from "../drafts/document";
-import type { Target } from "./store";
+import { sourceLabel, type Source } from "../../features/drafts/document";
+import type { Target } from "../../features/library/store";
 import { append, choose, unstar } from "./actions";
 
 const pageSize = 6;

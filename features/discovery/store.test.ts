@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "../../lib/db";
 import { articles, topics } from "../../lib/db/schema";
-import { advance, createOrResume } from "../../app/drafts/store";
+import { advance, createOrResume } from "../drafts/store";
 import { parseFeed } from "./boards";
-import { addNote, cleanup, collect, listTopics } from "./store";
+import { cleanup, collect, listTopics } from "./store";
 
 let db: Awaited<ReturnType<typeof openDatabase>>;
 let dir: string;
@@ -60,12 +60,11 @@ it.each(["draft", "editing", "archived", "published"] as const)("protects topics
   expect(await listTopics(db, end + 1)).toEqual([]);
 });
 
-it("keeps manual notes, rejects unrelated hosts and deduplicates by note ID", async () => {
-  await expect(addNote(db, "笔记", "https://xiaohongshu.com.example.org/explore/123", start)).rejects.toThrow();
-  await addNote(db, "笔记", "https://www.xiaohongshu.com/explore/123?x=1", start);
-  await addNote(db, "重复", "https://www.xiaohongshu.com/discovery/item/123", end);
+it("keeps existing Xiaohongshu favorites after board cleanup", async () => {
+  await db.insert(topics).values({ id: 1, source: "xiaohongshu", externalKey: "123",
+    title: "笔记", isFavorite: true, firstSeenAt: start, lastSeenAt: start });
   await cleanup(db, end + 1);
-  expect(await listTopics(db, end + 1)).toMatchObject([{ title: "笔记", lastSeenAt: start }]);
+  expect(await listTopics(db, end + 1)).toMatchObject([{ title: "笔记", isFavorite: true, lastSeenAt: start }]);
 });
 
 it("preserves large question IDs as strings and drops unrelated links", () => {

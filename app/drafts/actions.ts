@@ -1,7 +1,7 @@
 "use server";
 
 import { database } from "../../lib/db";
-import { advance, createOrResume, writeDocument, removeDraft, type Version } from "./store";
+import { advance, createOrResume, writeDocument, removeDraft, type Version } from "../../features/drafts/store";
 
 export async function begin(form: FormData) {
   let row;

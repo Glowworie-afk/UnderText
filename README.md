@@ -60,7 +60,7 @@ Set these variables in an ignored `.env.local` and restart the server. Keep keys
 
 ## Design
 
-[Requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+[Requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Directory guide](docs/ARCHITECTURE.md#项目目录结构) · [Data model](docs/DATA_MODEL.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
 
 ## Development and releases
 

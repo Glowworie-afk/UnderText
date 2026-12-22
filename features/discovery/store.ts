@@ -36,18 +36,3 @@ export function listTopics(db: DB, now: number) {
     .orderBy(desc(topics.lastSeenAt), topics.rank, desc(topics.id));
 }
 export type Topic = Awaited<ReturnType<typeof listTopics>>[number];
-
-export async function addNote(db: DB, title: string, link: string, now: number) {
-  const url = new URL(link.trim());
-  const short = url.hostname === "xhslink.com";
-  const id = short ? url.pathname.match(/^\/(?:[am]\/)?([\w-]+)\/?$/)?.[1]
-    : /^(www\.)?xiaohongshu\.com$/.test(url.hostname)
-      && url.pathname.match(/^\/(?:explore|discovery\/item)\/([\w-]+)\/?$/)?.[1];
-  if (!id || url.protocol !== "https:" || url.username || url.password || url.port ||
-    !title.trim() || title.length > 150 || link.length > 2048) throw Error("Invalid note");
-  url.hash = "";
-  const externalKey = short ? "short:" + url.pathname.replace(/\/$/, "") : id;
-  await db.insert(topics).values({ id: newId(), source: "xiaohongshu", externalKey,
-    title: title.trim(), url: url.href, firstSeenAt: now, lastSeenAt: now })
-    .onConflictDoNothing({ target: [topics.source, topics.externalKey] });
-}

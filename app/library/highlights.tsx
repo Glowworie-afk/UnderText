@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { Reading } from "../../features/weread/client";
 import { synchronize } from "./weread";
-import type { Selection } from "./store";
-import type { Source } from "../drafts/document";
+import type { Selection } from "../../features/library/store";
+import type { Source } from "../../features/drafts/document";
 
 type HighlightProps = {
   used: Set<number>;
