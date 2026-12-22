@@ -1,0 +1,69 @@
+main:has(.studio) > header, body:has(.focused) > aside { display: none; }
+body:has(.focused) main { margin-left: 0; }
+.content:has(.studio) { padding: 0; max-width: none; }
+.studio {
+  --green: #24584e;
+  --serif: "Songti SC", "Noto Serif CJK SC", serif;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: #fcfbf7;
+  color: #292e29;
+}
+.studio-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--edge); padding: 14px 3%; }
+.studio-head small { margin-left: auto; font-size: 12px; }
+.studio button { background: transparent; }
+.studio button:hover { color: var(--green); background: #e5eee8; }
+.studio button.primary { background: var(--green); color: white; border-color: transparent; }
+.studio button.primary:hover { background: #173f36; }
+.studio summary { cursor: pointer; padding: 10px 6px; color: var(--muted); }
+.studio-head details { position: relative; }
+.studio-head summary { list-style: none; }
+.studio-head details button { position: absolute; right: 0; z-index: 4; white-space: nowrap; background: white; color: #96372d; }
+.studio-layout { display: flex; min-height: 0; flex: 1; position: relative; }
+.paper { min-width: 0; flex: 1; overflow: auto; }
+.manuscript { width: min(86%, 680px); margin: 36px auto 100px; }
+.landscape { height: clamp(95px, 14vh, 152px); background: url("/hills.svg") center/cover; border-radius: 5px; margin-bottom: 25px; }
+.stage { color: var(--green); font: 600 12px Georgia, serif; letter-spacing: 1px; }
+.studio h1, .studio .article-title { margin: 12px 0; padding: 0; border: none; font: 700 clamp(26px, 2.5vw, 38px)/1.4 var(--serif); background: transparent; }
+.studio .toolbar { padding: 6px 0; border-block: 1px solid var(--edge); justify-content: start; }
+.studio .sheet { border: none; }
+.studio .tiptap { padding: 0; font: 18px/1.98 var(--serif); letter-spacing: .015em; }
+.studio .tiptap:focus-visible { outline: 1px solid #d3dfd6; outline-offset: 8px; }
+.studio .tiptap > p:only-child:empty::before, .studio .tiptap > p:only-child:has(>br:only-child)::before { content: "写下你的想法…"; pointer-events: none; color: #787d73; position: absolute; }
+.studio .citation { border: none; border-radius: 5px; background: #edf1e9; font-size: 16px; }
+.studio .citation small { font: 13px/1.7 system-ui, sans-serif; }
+.studio > [role=alert] { margin: 0; padding: 10px; background: #fff1e9; }
+.resources { width: clamp(345px, 31vw, 465px); background: #f5f6f1; border-left: 1px solid var(--edge); overflow: auto; padding: 0 22px 50px; }
+.resources > .row { justify-content: start; position: sticky; top: 0; z-index: 3; background: inherit; height: 60px; }
+.resources h2 { margin: 0 auto 0 0; font-size: 18px; }
+.resources > .row button, .resources .background-toggle { border: none; padding: 6px; color: var(--green); }
+.resources .writing-tabs { margin: 0 0 12px; gap: 14px; position: sticky; top: 60px; background: inherit; z-index: 3; }
+.resources .writing-tabs button { font-size: 14px; }
+.resources fieldset { min-width: 0; border: none; padding: 0; margin: 0; }
+.resources small, .resources .target { font-size: 13px; color: #60685e; }
+.resources .research .buttons { margin: 0; }
+.resources .research h2 { font-size: 17px; margin: 0; }
+.resources .idea { gap: 4px; padding: 12px 0; flex-wrap: wrap; }
+.resources .idea button:first-child { flex-wrap: wrap; gap: 7px; padding: 4px; }
+.resources .idea strong { flex-basis: 70%; }
+.resources .idea button:first-child, .resources .idea strong { font: 600 16px/1.55 var(--serif); }
+.resources .field-tag { max-width: 100%; font: 12px/1.8 system-ui, sans-serif; }
+.resources .research article { border: none; border-bottom: 1px solid #dfe4da; padding: 14px 0; }
+.resources .highlight-bar { top: 104px; background: #f5f6f1; }
+.resources .materials article { background: white; border-radius: 8px; padding: 14px; margin-top: 12px; }
+.resources .materials article button { margin-top: 9px; }
+.resources .materials input[type=search] { flex: 1 1 100%; }
+.focused .studio-head > :not(button:first-of-type):not(small), .focused .toolbar, .focused .landscape, .focused .stage { display: none; }
+.focused .studio-head { border: none; }
+.focused .manuscript { margin-top: 7vh; }
+@media (max-width: 1100px) {
+  body:has(.studio) > aside { display: none; }
+  body:has(.studio) main { margin-left: 0; }
+}
+@media (max-width: 880px) {
+  .resources { position: absolute; inset: 0 0 0 auto; width: min(100%, 395px); z-index: 2; box-shadow: -10px 0 30px #14291a16; padding-inline: 16px; }
+  .studio-head { gap: 5px; padding: 8px; }
+  .studio-head button { padding: 6px; font-size: 13px; }
+  .manuscript { width: 89%; margin-top: 18px; }
+}

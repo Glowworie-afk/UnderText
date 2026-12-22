@@ -69,7 +69,7 @@ test("confirms research terms and isolates delayed recommendations by question",
     await route.fulfill({ json: { results: [{ title: "社会关系", paths: [["上篇", "群体关系"]] }],
       cache: {}, exhausted: false } }).catch(() => {});
   });
-  await button("研究取材").click();
+  await button("查找资料").click();
   const choose = (i: number) => page.getByRole("button", { name: new RegExp("^" + questions[i].direction) }).click();
   await expect(button("添加问题")).toBeVisible();
   await page.getByTitle("添加到编辑板", { exact: true }).first().click();
@@ -80,6 +80,9 @@ test("confirms research terms and isolates delayed recommendations by question",
   await page.getByLabel("推荐检索词").fill("社群、关系");
   await button("搜索章节").click();
   const result = page.getByText("群体关系", { exact: true });
+  await button("收起资料").click();
+  await expect(page.getByRole("textbox", { name: "编辑板" })).toBeVisible();
+  await button("查找资料").click();
   await expect(result).toBeVisible();
   expect(inputs).toEqual([["社群", "关系"]]);
   await button("换一批").click();
@@ -93,7 +96,7 @@ test("confirms research terms and isolates delayed recommendations by question",
   await button("切换问题").click();
   await choose(0);
   await expect(result).toBeVisible();
-  for (const tab of ["同步划线", "编辑板"]) {
+  for (const tab of ["同步划线", "素材库"]) {
     await button(tab).click();
     await expect(button("添加问题")).toHaveCount(0);
     await expect(button("切换问题")).toHaveCount(0);
@@ -104,7 +107,7 @@ test("confirms research terms and isolates delayed recommendations by question",
   await button("研究取材").click();
   page.once("dialog", dialog => dialog.accept());
   await button("删除 " + questions[0].question).click();
-  await button("编辑板").click();
+  await button("收起资料").click();
   await expect(board).not.toContainText(questions[0].question);
   await expect(board).toContainText(questions[1].question);
   await expect(board).toContainText("保留这段笔记");
@@ -123,4 +126,23 @@ test("preserves conflicting edits without overwriting a newer revision", async (
   await expect(board).toHaveText("旧窗口的内容");
   await page.reload();
   await expect(page.getByRole("textbox", { name: "编辑板" })).toHaveText("新版本");
+});
+
+test("keeps writing and the selected resource tab through focus mode", async ({ page }) => {
+  await begin(page, "专注写作");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const panel = page.getByRole("region", { name: "研究资料" });
+  const editor = page.getByRole("textbox", { name: "编辑板" });
+  await button("查找资料").click();
+  await panel.getByRole("button", { name: "素材库" }).click();
+  await editor.fill("第一段");
+  await button("专注").click();
+  await expect(panel).toBeHidden();
+  await expect(editor).toHaveText("第一段");
+  await page.keyboard.press("Escape");
+  await expect(panel.getByLabel("搜索收藏")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("关闭资料").click();
+  await expect(editor).toHaveText("第一段");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
