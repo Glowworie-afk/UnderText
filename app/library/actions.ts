@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { database } from "../../lib/db";
 import { materials } from "../../lib/db/schema";
-import { appendFavorite, applyHighlights, saveInsight, targets, type Selection, type Destination } from "./store";
+import { appendFavorite, applyHighlights, saveInsight, targets, type Selection, type Destination } from "../../features/library/store";
 
 export async function apply(selected: Selection, target?: Destination & { section: string }) {
   return applyHighlights(await database(), selected, target);

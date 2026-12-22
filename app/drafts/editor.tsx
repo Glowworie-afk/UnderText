@@ -9,12 +9,12 @@ import Panel, { type Suggestion } from "../research/panel";
 import type { Background } from "../../features/research/background";
 import type { Batch } from "../../features/research/recommend";
 import Books from "../library/books";
-import type { Selection } from "../library/store";
+import type { Selection } from "../../features/library/store";
 import Insight from "../library/insight";
 import Highlights from "../library/highlights";
 import { apply as applyHighlights } from "../library/actions";
-import { extensions, questions, question, references, type Source, type Question } from "./document";
-import type { Version } from "./store";
+import { extensions, questions, question, references, type Source, type Question } from "../../features/drafts/document";
+import type { Version } from "../../features/drafts/store";
 
 type Draft = Version & { sources: Source[]; title: string; content: string };
 

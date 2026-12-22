@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { transition } from "./drafts/actions";
-import type { Version } from "./drafts/store";
+import type { Version } from "../features/drafts/store";
 
 export default function ArchiveToggle({ row }: { row: Version }) {
   const [state, setState] = useState("");

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { sourceLabel, type Source } from "../drafts/document";
+import { sourceLabel, type Source } from "../../features/drafts/document";
 import { editInsight } from "./actions";
 
 export default function Insight({ source, onSave, close }: {

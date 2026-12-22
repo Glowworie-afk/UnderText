@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { database } from "../../lib/db";
 import { topics } from "../../lib/db/schema";
-import { createOrResume } from "../drafts/store";
+import { createOrResume } from "../../features/drafts/store";
 
 export async function favorite(id: number, value: boolean) {
   const db = await database();

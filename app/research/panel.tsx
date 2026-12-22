@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Check, Plus, Trash2, RefreshCw, Search, BookOpen } from "lucide-react";
-import type { Question } from "../drafts/document";
+import type { Question } from "../../features/drafts/document";
 import type { Background } from "../../features/research/background";
 import type { Batch } from "../../features/research/recommend";
 
