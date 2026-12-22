@@ -121,3 +121,20 @@ it("restores the same manuscript and source after archiving and reopening the da
   expect(await citations(db, draft.id)).toEqual([{ ...source, personalInsight: "试写笔记" }]);
   expect((await db.$client.execute("PRAGMA foreign_key_check")).rows).toEqual([]);
 });
+
+it("places a saved source between text at the caret without duplicating or losing the surrounding paragraph", async () => {
+  const draft = await manuscript("光标插入");
+  await writeDocument(db, draft, { type: "doc", content: [
+    { type: "paragraph", content: [{ type: "text", text: "前后" }] },
+  ] });
+  await applyHighlights(db, notes);
+  const [favorite] = await favorites(db);
+  const target = { ...await read(draft.id), section: "", caret: 2 };
+  const result = await applyHighlights(db, favorite.id, target);
+  expect(result?.doc.content).toMatchObject([
+    { content: [{ text: "前" }] }, { type: "citation" }, { content: [{ text: "后" }] },
+  ]);
+  expect(await applyHighlights(db, favorite.id, target)).toBeNull();
+  const retry = await applyHighlights(db, favorite.id, { ...target, revision: result!.revision! });
+  expect(retry?.revision).toBe(result?.revision);
+});

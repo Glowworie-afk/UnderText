@@ -1,8 +1,10 @@
 "use client";
 
+import "./studio.css";
+import Sources from "./sources";
 import Link from "next/link";
 import { Editor, type JSONContent } from "@tiptap/core";
-import { Bold, Italic, List, Trash2, Undo2 } from "lucide-react";
+import { BookOpen, Scan, X, Library, Bold, Italic, List, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { discard, save, transition } from "./actions";
 import Panel, { type Suggestion } from "../research/panel";
@@ -24,7 +26,13 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
   const [showBackground, setShowBackground] = useState(false);
   const [background, setBackground] = useState("");
   const [batches, setBatches] = useState(() => new Map<string, Batch>());
-  const [tab, setTab] = useState(startResearch && draft.status === "draft" ? "研究取材" : "编辑板");
+  const [tab, setTab] = useState("研究取材");
+  const [open, setOpen] = useState(startResearch);
+  const [started, setStarted] = useState(startResearch);
+  const [focus, setFocus] = useState(false);
+  const [located, setLocated] = useState(false);
+  const [length, setLength] = useState(0);
+  const writable = draft.status === "draft" || draft.status === "editing";
   const [insight, setInsight] = useState<Source>();
   const [sources] = useState(() => new Map(draft.sources.map(s => [s.id, s])));
   const [used, setUsed] = useState(new Set<number>());
@@ -44,6 +52,16 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
   const version = useRef<Version>({ status: draft.status, id: draft.id, topicId: draft.topicId, revision: draft.revision });
   const flush = useRef<() => Promise<boolean>>(async () => true);
   const current = items.find(q => q.id === active) ?? items[0];
+
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (focus) setFocus(false);
+      else setOpen(false);
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [focus]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -81,8 +99,14 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     }
     flush.current = commit;
 
+    function refresh(editor: Editor) {
+      const doc = editor.getJSON();
+      if (writable) setItems(questions(doc));
+      setLength(editor.state.doc.textContent.replace(/\s/g, "").length);
+      setUsed(references(doc));
+    }
     const instance = new Editor({
-      element: mount.current!, extensions: extensions(sources, isDraft), content: JSON.parse(draft.content),
+      element: mount.current!, extensions: extensions(sources, writable), content: JSON.parse(draft.content),
       editorProps: {
         handleDOMEvents: { click: (_, event) => {
           const id = (event.target as HTMLElement).dataset.insight;
@@ -91,12 +115,14 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
           return true;
         } },
         attributes: { role: "textbox", "aria-label": isDraft ? "编辑板" : "正文", "aria-multiline": "true" } },
+      onFocus: () => setLocated(true),
       onUpdate({ editor }) {
-        if (isDraft) setItems(questions(editor.getJSON()));
+        refresh(editor);
         schedule.current();
       },
     });
     editor.current = instance;
+    refresh(instance);
     schedule.current = () => {
       pending = instance.getJSON();
       if (conflict) return;
@@ -127,14 +153,9 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
       window.removeEventListener("beforeunload", guard);
       document.removeEventListener("click", navigate, true);
     };
-  }, [draft.content, draft.title, isDraft, sources]);
+  }, [draft.content, draft.title, isDraft, sources, writable]);
 
-  function switchTab(next: string) {
-    if (next === "同步划线") setUsed(references(editor.current!.getJSON(), current?.id || ""));
-    setTab(next);
-  }
-
-  async function submitHighlights(selection: Selection, insert: boolean) {
+  async function submitHighlights(selection: Selection | number, insert = true) {
     if (!insert) return (await applyHighlights(selection))?.entries;
     if (locked) return;
     setLocked(true);
@@ -142,7 +163,8 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     instance.setEditable(false, false);
     try {
       if (!await flush.current()) return;
-      const result = await applyHighlights(selection, { ...version.current, section: current?.id || "" });
+      const caret = located ? instance.state.selection.to : undefined;
+      const result = await applyHighlights(selection, { ...version.current, caret, section: current?.id || "" });
       if (result?.revision === undefined) {
         setStatus("版本冲突");
         return;
@@ -150,7 +172,20 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
       for (const entry of result.entries) sources.set(entry.id, entry);
       version.current.revision = result.revision;
       instance.commands.setContent(result.doc, { emitUpdate: false });
-      setTab("编辑板");
+      setUsed(references(result.doc));
+      setLength(instance.state.doc.textContent.replace(/\s/g, "").length);
+      if (window.matchMedia("(max-width: 880px)").matches) setOpen(false);
+      const id = result.entries.at(-1)?.id;
+      let after = 0;
+      instance.state.doc.descendants((node, pos) => {
+        if (node.type.name === "citation" && node.attrs.materialId === id &&
+            (!after || Math.abs(pos - (caret ?? 0)) < Math.abs(after - (caret ?? 0)))) after = pos + node.nodeSize;
+      });
+      if (after) {
+        instance.commands.setTextSelection(after);
+        instance.commands.scrollIntoView();
+        setLocated(true);
+      }
       return result.entries;
     } finally {
       instance.setEditable(true, false);
@@ -192,6 +227,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     instance.commands.insertContentAt(instance.state.doc.content.size, [
       { type: "question", attrs }, { type: "paragraph" },
     ]);
+    setLocated(false);
     setActive(attrs.id);
   }
 
@@ -236,59 +272,76 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     setLocked(false);
   }
 
-  return <div className="draft">
-    <div className="row">
+  return <div className={"draft studio" + (focus ? " focused" : "")}>
+    <div className="studio-head">
       <Link prefetch={false} href={isDraft ? "/?view=drafts" : isEditing ? "/?view=recent" : "/?view=archive&status=" + draft.status}>
         ← {isDraft ? "全部草稿" : isEditing ? "最近编辑" : "归档"}
       </Link>
-      <div className="buttons">
-        {isDraft && <button disabled={locked} onClick={() => finish(true)}><Trash2 size={15}/>删除草稿</button>}
-        <button className="primary" disabled={locked} onClick={() => finish()}>
-          {isDraft ? "保存为文章" : isEditing ? "保存并归档" : "保存修改"}
-        </button>
-      </div>
-    </div>
-    {isDraft ? <>
-    <div className="row topic-title">
-      <h1>{draft.title}</h1>
-      {tab === "研究取材" && <button aria-expanded={showBackground} onClick={() => setShowBackground(!showBackground)}>选题背景 {showBackground ? "⌃" : "⌄"}</button>}
-    </div>
-    <div className="tools writing-tabs">
-      {["研究取材", "同步划线", "编辑板"].map(name => <button key={name} disabled={locked}
-        aria-pressed={tab === name} onClick={() => switchTab(name)}>{name}</button>)}
-    </div>
-    {tab === "研究取材" && !locked && <Panel key={JSON.stringify(current) || "topic"} topic={draft.title} topicId={draft.topicId} context={context} setContext={setContext}
-      showBackground={showBackground} select={setActive} remove={removeQuestion} edit={edit} current={current} questions={items} batches={batches}
-      saveBatch={(key, batch) => setBatches(prev => new Map(prev).set(key, batch))}
-      ideas={ideas} setIdeas={setIdeas} background={background} setBackground={setBackground}
-      propose={item => addQuestion({ id: crypto.randomUUID(), title: item.question, direction: item.direction, keywords: [] })} confirm={updateQuestion}/>}
-    <div hidden={tab !== "研究取材"}><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></div>
-    <div hidden={tab !== "同步划线"}><Highlights used={used} submit={submitHighlights}/></div>
-    </> : <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
-      disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
-      onChange={() => schedule.current()}/>}
-    <div hidden={tab !== "编辑板"}>
-    <div className="row toolbar">
-      <strong>{isDraft ? "编辑板" : "正文"}</strong>
-      <button aria-label="加粗" onClick={() => editor.current?.chain().focus().toggleBold().run()}><Bold size={16}/></button>
-      <button aria-label="斜体" onClick={() => editor.current?.chain().focus().toggleItalic().run()}><Italic size={16}/></button>
-      <button aria-label="列表" onClick={() => editor.current?.chain().focus().toggleBulletList().run()}><List size={16}/></button>
-      <button aria-label="撤销" onClick={() => editor.current?.chain().focus().undo().run()}><Undo2 size={16}/></button>
       <small role="status">{status}</small>
+      <button onClick={() => setFocus(!focus)}><Scan size={16}/>{focus ? "退出专注" : "专注"}</button>
+      {writable && <button className="primary" aria-expanded={open} onClick={() => {
+        if (tab === "研究取材") setStarted(true);
+        setOpen(!open);
+      }}><BookOpen size={16}/>{open ? "收起资料" : "查找资料"}</button>}
+      <button disabled={locked} onClick={() => finish()}>
+        {isDraft ? "保存为文章" : isEditing ? "保存并归档" : "保存修改"}
+      </button>
+      {isDraft && <details><summary aria-label="更多操作">•••</summary>
+        <button disabled={locked} onClick={() => finish(true)}><Trash2 size={15}/>删除草稿</button>
+      </details>}
     </div>
     {status === "保存失败" && <p role="alert">内容仍在本页。<button onClick={() => flush.current()}>重试保存</button></p>}
     {status === "版本冲突" && <p role="alert">稿件或状态已在另一处修改。请先复制本页内容，再刷新查看最新版本。
       <button onClick={() => navigator.clipboard.writeText(editor.current!.getText())}>复制本页文字</button></p>}
     {(status === "操作失败" || status === "删除失败") && <p role="alert">操作未完成，请重试。</p>}
-    <div className="sheet" ref={mount}/>
-    {insight && <Insight source={insight} close={() => setInsight(undefined)} onSave={updated => {
-      sources.set(updated.id, updated);
-      // Citations are atomic views. Refresh every occurrence without rewriting the manuscript.
-      mount.current?.querySelectorAll(`[data-material="${updated.id}"]`).forEach(block => {
-        block.querySelector(".insight")!.textContent = updated.personalInsight;
-        block.querySelector("button")!.textContent = updated.personalInsight ? "编辑个人理解" : "添加个人理解";
-      });
-    }}/>}
+    <div className="studio-layout">
+      <div className="paper">
+        <div className="manuscript">
+          <div className="landscape" aria-hidden="true"/>
+          <small className="stage">UnderText　 /　 {isDraft ? "草稿" : isEditing ? "文章" : "归档"}</small>
+          {isDraft ? <h1>{draft.title}</h1> : <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
+            disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
+            onChange={() => schedule.current()}/>}
+          <div className="row toolbar">
+            <button aria-label="加粗" onClick={() => editor.current?.chain().focus().toggleBold().run()}><Bold size={16}/></button>
+            <button aria-label="斜体" onClick={() => editor.current?.chain().focus().toggleItalic().run()}><Italic size={16}/></button>
+            <button aria-label="列表" onClick={() => editor.current?.chain().focus().toggleBulletList().run()}><List size={16}/></button>
+            <button aria-label="撤销" onClick={() => editor.current?.chain().focus().undo().run()}><Undo2 size={16}/></button>
+            <small>{length} 字</small>
+          </div>
+          <div className="sheet" ref={mount}/>
+          {insight && <Insight source={insight} close={() => setInsight(undefined)} onSave={updated => {
+            sources.set(updated.id, updated);
+            // Citations are atomic views. Refresh every occurrence without rewriting the manuscript.
+            mount.current?.querySelectorAll(`[data-material="${updated.id}"]`).forEach(block => {
+              block.querySelector(".insight")!.textContent = updated.personalInsight;
+              block.querySelector("button")!.textContent = updated.personalInsight ? "编辑个人理解" : "添加个人理解";
+            });
+          }}/>}
+        </div>
+      </div>
+      {writable && <div className="resources" hidden={!open || focus} role="region" aria-label="研究资料">
+        <div className="row"><Library size={19}/><h2>研究资料</h2>
+          <button aria-label="关闭资料" onClick={() => setOpen(false)}><X size={18}/></button></div>
+        <div className="tools writing-tabs">
+          {["研究取材", "同步划线", "素材库"].map(name => <button key={name} aria-pressed={tab === name}
+            onClick={() => { if (name === "研究取材") setStarted(true); setTab(name); }}>{name}</button>)}
+        </div>
+        <fieldset disabled={locked}>
+          <div hidden={tab !== "研究取材"}>
+            <button className="background-toggle" aria-expanded={showBackground} onClick={() => setShowBackground(!showBackground)}>选题背景 {showBackground ? "⌃" : "⌄"}</button>
+            {started && <Panel key={JSON.stringify(current) || "topic"} topic={draft.title} topicId={draft.topicId} context={context} setContext={setContext}
+              showBackground={showBackground} select={id => { setLocated(false); setActive(id); }} remove={removeQuestion} edit={edit} current={current} questions={items} batches={batches}
+              saveBatch={(key, batch) => setBatches(prev => new Map(prev).set(key, batch))}
+              ideas={ideas} setIdeas={setIdeas} background={background} setBackground={setBackground}
+              propose={item => addQuestion({ id: crypto.randomUUID(), title: item.question, direction: item.direction, keywords: [] })} confirm={updateQuestion}/>}
+            <details><summary>手动搜索书籍</summary><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></details>
+          </div>
+          {tab !== "研究取材" && <p className="target">插入位置 · {located ? "正文光标处" : current?.title || "文末"}</p>}
+          <div hidden={tab !== "同步划线"}><Highlights used={used} submit={submitHighlights}/></div>
+          {tab === "素材库" && <Sources insert={submitHighlights}/>}
+        </fieldset>
+      </div>}
     </div>
     <dialog ref={dialog} aria-label="研究问题">
       <form key={JSON.stringify(editing)} onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>

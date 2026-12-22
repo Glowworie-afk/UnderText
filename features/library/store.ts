@@ -3,7 +3,8 @@ import { and, desc, eq } from "drizzle-orm";
 import type { JSONContent } from "@tiptap/core";
 import { z } from "zod";
 import { articles, materials, articleMaterials } from "../../lib/db/schema";
-import { persist, type DB, type Tx } from "../drafts/store";
+import { Transform } from "@tiptap/pm/transform";
+import { persist, schema, type DB, type Tx } from "../drafts/store";
 import { references } from "../drafts/document";
 
 const source = { highlightedAt: materials.highlightedAt, personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
@@ -40,7 +41,23 @@ async function manuscript(tx: Tx, target: Destination, status: "editing" | "draf
     eq(articles.revision, revision))).get();
 }
 
-function insert(doc: JSONContent, ids: number[], section?: string) {
+function insert(doc: JSONContent, ids: number[], section?: string, caret?: number) {
+  if (caret !== undefined) {
+    const root = schema.nodeFromJSON(doc);
+    const pos = z.int().min(0).max(root.content.size).parse(caret);
+    let key = "";
+    root.nodesBetween(0, pos, node => {
+      if (node.type.name === "question") key = node.attrs.id;
+    });
+    const used = references(doc, key);
+    const nodes = ids.filter(id => !used.has(id)).map(materialId => schema.nodes.citation.create({ materialId }));
+    if (!nodes.length) return false;
+    const tr = new Transform(root).insert(pos, nodes);
+    if (!tr.docChanged) throw Error("Invalid insertion point");
+    if (tr.doc.lastChild?.isAtom) tr.insert(tr.doc.content.size, schema.nodes.paragraph.create());
+    doc.content = tr.doc.toJSON().content;
+    return true;
+  }
   const used = references(doc, section);
   const fresh = ids.filter(id => !used.has(id));
   if (!fresh.length) return false;
@@ -76,13 +93,20 @@ const selectionSchema = z.object({
 }).strict();
 export type Selection = z.infer<typeof selectionSchema>[];
 
-export async function applyHighlights(db: DB, selection: Selection,
-  target?: Destination & { section: string }) {
-  const chosen = z.array(selectionSchema).min(1).max(50).parse(selection);
+export type InsertTarget = Destination & { section: string; caret?: number; status?: string };
+
+export async function applyHighlights(db: DB, selection: Selection | number, target?: InsertTarget) {
+  const chosen = typeof selection === "number" ? [] : z.array(selectionSchema).min(1).max(50).parse(selection);
   return db.transaction(async tx => {
-    const row = target && await manuscript(tx, target, "draft");
+    const row = target && await manuscript(tx, target, target.status === "editing" ? "editing" : "draft");
     if (target && !row) return null;
     const entries = [];
+    if (typeof selection === "number") {
+      const entry = await tx.select(source).from(materials)
+        .where(and(eq(materials.id, z.int().positive().parse(selection)), eq(materials.isFavorite, true))).get();
+      if (!entry || !target) throw Error("Missing favorite");
+      entries.push(entry);
+    }
     for (const { key, ...choice } of chosen) {
       const highlightId = createHash("sha256").update(key).digest("hex");
       const [entry] = await tx.insert(materials).values({
@@ -95,7 +119,7 @@ export async function applyHighlights(db: DB, selection: Selection,
     }
     if (!row || !target) return { entries };
     const doc = JSON.parse(row.content);
-    const changed = insert(doc, [...new Set(entries.map(e => e.id))], z.string().parse(target.section));
+    const changed = insert(doc, [...new Set(entries.map(e => e.id))], z.string().parse(target.section), target.caret);
     const revision = changed ? await persist(tx, row, doc) : row.revision;
     if (revision === null) throw Error("Stale revision");
     return { entries, doc, revision };

@@ -65,12 +65,12 @@ export default function Highlights({ submit, used }: HighlightProps) {
           </select>
           <button disabled={busy || !!selected.length} onClick={() => load(days)}>同步微信读书划线</button>
         </div>
-        <div className="tools">
+        {(busy || !!selected.length) && <div className="tools">
           <small>{busy ? "处理中…" : `已选 ${selected.length} / 50`}</small>
           {[false, true].map(insert => <button key={String(insert)} className={insert ? "primary" : ""}
             disabled={busy || !selected.length || selected.length > 50}
             onClick={() => apply(insert)}>{insert ? "插入编辑板" : "收藏到素材库"}</button>)}
-        </div>
+        </div>}
       </div>
       {message && <small role="status">{message}</small>}
     </div>

@@ -8,7 +8,7 @@ import { extensions, questions, references } from "./document";
 
 export type DB = Awaited<ReturnType<typeof openDatabase>>;
 const now = () => Math.floor(Date.now() / 1000);
-const schema = getSchema(extensions());
+export const schema = getSchema(extensions());
 
 export async function createOrResume(db: DB, input: string | number) {
   const time = now();
