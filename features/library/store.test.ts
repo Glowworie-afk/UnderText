@@ -61,13 +61,11 @@ it("links once across sections and unlinks only after the last citation is remov
 
 it("writes only B, preserves source when unstarred and rejects stale or archived targets", async () => {
   const a = await manuscript("A"), b = await manuscript("B");
-  await advance(db, a);
-  await advance(db, b);
   await applyHighlights(db, notes);
   const [one, two] = await favorites(db);
   const target = (await targets(db)).find(t => t.id === b.id)!;
   const revision = await appendFavorite(db, target, one.id);
-  expect(revision).toBe(2);
+  expect(revision).toBe(1);
   expect(await appendFavorite(db, target, two.id)).toBeNull();
   const latest = await read(b.id);
   expect(await appendFavorite(db, latest, one.id)).toBe(revision);
@@ -111,9 +109,7 @@ it("restores the same manuscript and source after archiving and reopening the da
   await applyHighlights(db, [notes[0]], { ...draft, section: "" });
   const [source] = await citations(db, draft.id);
   await db.update(materials).set({ personalInsight: "试写笔记" }).where(eq(materials.id, source.id));
-  for (const status of ["editing", "archived", "published", "archived"]) {
-    expect(await advance(db, await read(draft.id))).toBe(status);
-  }
+  expect(await advance(db, await read(draft.id))).toBe("archived");
   db.$client.close();
   db = await openDatabase(join(folder, "test.sqlite"));
   const restored = await read(draft.id);

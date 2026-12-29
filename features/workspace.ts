@@ -1,16 +1,14 @@
 import { listTopics } from "./discovery/store";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { database } from "../lib/db";
 import { favorites, citations } from "./library/store";
 import { articles } from "../lib/db/schema";
 
-export async function workspace(section: string, id: string | undefined, published: boolean) {
+export async function workspace(section: string, id: string | undefined) {
   const db = await database();
   const order = [desc(articles.updatedAt), desc(articles.id)];
   if (section === "drafts" || section === "archive") {
-    const filter = section === "drafts"
-      ? inArray(articles.status, ["draft", "editing"])
-      : eq(articles.status, published ? "published" : "archived");
+    const filter = eq(articles.status, section === "drafts" ? "editing" : "archived");
     const draft = id && Number.isSafeInteger(Number(id)) ? await db.select({
       id: articles.id, title: articles.title, topicId: articles.topicId, status: articles.status,
       revision: articles.revision, content: articles.content,

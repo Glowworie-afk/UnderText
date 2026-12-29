@@ -36,11 +36,8 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
   const [focus, setFocus] = useState(false);
   const [located, setLocated] = useState(false);
   const [length, setLength] = useState(0);
-  const published = draft.status === "published";
-  const writable = draft.status === "draft" || draft.status === "editing";
   const [sources] = useState(() => new Map(draft.sources.map(s => [s.id, s])));
   const [used, setUsed] = useState(new Set<number>());
-  const isDraft = draft.status === "draft";
   const isEditing = draft.status === "editing";
   const title = useRef<HTMLInputElement>(null);
   const schedule = useRef<() => void>(() => {});
@@ -105,14 +102,14 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
 
     function refresh(editor: Editor) {
       const doc = editor.getJSON();
-      if (writable) setItems(questions(doc));
+      if (isEditing) setItems(questions(doc));
       setLength(editor.state.doc.textContent.replace(/\s/g, "").length);
       setUsed(references(doc));
     }
     const instance = new Editor({
-      editable: !published, element: mount.current!, extensions: extensions(sources), content: JSON.parse(draft.content),
+      element: mount.current!, extensions: extensions(sources), content: JSON.parse(draft.content),
       editorProps: {
-        attributes: { role: "textbox", "aria-readonly": String(published), "aria-label": isDraft ? "编辑板" : "正文", "aria-multiline": "true" } },
+        attributes: { role: "textbox", "aria-label": isEditing ? "编辑板" : "正文", "aria-multiline": "true" } },
       onFocus: () => setLocated(true),
       onUpdate({ editor }) {
         refresh(editor);
@@ -122,7 +119,6 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     editor.current = instance;
     refresh(instance);
     schedule.current = () => {
-      if (published) return;
       pending = instance.getJSON();
       if (conflict) return;
       setStatus("待保存");
@@ -152,7 +148,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
       window.removeEventListener("beforeunload", guard);
       document.removeEventListener("click", navigate, true);
     };
-  }, [draft.content, draft.title, isDraft, published, sources, writable]);
+  }, [draft.content, draft.title, sources, isEditing]);
 
   async function submitHighlights(selection: Selection | number, insert = true) {
     if (!insert) return (await applyHighlights(selection))?.entries;
@@ -257,7 +253,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
 
   async function finish(remove = false) {
     if (locked) return;
-    if (remove && !window.confirm("确定删除这份草稿？文字将无法恢复，选题收藏会保留。")) return;
+    if (remove && !window.confirm("确定删除这份稿件？文字将无法恢复，选题收藏会保留。")) return;
     setLocked(true);
     editor.current?.setEditable(false, false);
     try {
@@ -265,12 +261,11 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
         let url: string | undefined;
         if (remove) {
           if (await discard(version.current)) url = "/?view=drafts";
-        } else if (isDraft || isEditing) {
+        } else if (isEditing) {
           const next = await transition(version.current);
-          if (next === "editing") url = "/?view=drafts&id=" + draft.id;
           if (next === "archived") url = "/?view=archive&archived=" + draft.id;
         } else {
-          url = "/?view=archive&status=" + draft.status;
+          url = "/?view=archive";
         }
         if (url) return window.location.replace(url);
         setStatus("版本冲突");
@@ -284,20 +279,20 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
 
   return <div className={"draft studio" + (focus ? " focused" : "")}>
     <div className="studio-head">
-      <Link prefetch={false} href={writable ? "/?view=drafts" : "/?view=archive&status=" + draft.status}>
-        ← {writable ? "写作工作区" : "归档"}
+      <Link prefetch={false} href={isEditing ? "/?view=drafts" : "/?view=archive"}>
+        ← {isEditing ? "写作工作区" : "归档"}
       </Link>
-      <small role="status">{published ? "已发布 · 只读" : status}</small>
+      <small role="status">{status}</small>
       <button onClick={() => setFocus(!focus)}><Scan size={16}/>{focus ? "退出专注" : "专注"}</button>
-      {writable && <button className="primary" aria-expanded={open} onClick={() => {
+      {isEditing && <button className="primary" aria-expanded={open} onClick={() => {
         if (tab === "研究取材") setStarted(true);
         setOpen(!open);
       }}><BookOpen size={16}/>{open ? "收起资料" : "查找资料"}</button>}
-      {!published && <button disabled={locked} onClick={() => finish()}>
-        {isDraft ? "转为文章" : isEditing ? "归档文章" : "保存修改"}
-      </button>}
-      {isDraft && <details><summary aria-label="更多操作">•••</summary>
-        <button disabled={locked} onClick={() => finish(true)}><Trash2 size={15}/>删除草稿</button>
+      <button disabled={locked} onClick={() => finish()}>
+        {isEditing ? "归档文章" : "保存修改"}
+      </button>
+      {isEditing && <details><summary aria-label="更多操作">•••</summary>
+        <button disabled={locked} onClick={() => finish(true)}><Trash2 size={15}/>删除稿件</button>
       </details>}
     </div>
     {status === "保存失败" && <p role="alert">内容仍在本页。<button onClick={() => flush.current()}>重试保存</button></p>}
@@ -308,21 +303,21 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
       <div className="paper">
         <div className="manuscript">
           <div className="landscape" aria-hidden="true"/>
-          <small className="stage">UnderText　 /　 {isDraft ? "草稿" : isEditing ? "编辑中" : "归档"}</small>
-          {isDraft ? <h1>{draft.title}</h1> : <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
-            readOnly={published} disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
-            onChange={() => schedule.current()}/>}
-          {!published && <div className="row toolbar">
+          <small className="stage">UnderText　 /　 {isEditing ? "写作中" : "归档"}</small>
+          <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
+            disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
+            onChange={() => schedule.current()}/>
+          <div className="row toolbar">
             <button aria-label="加粗" onClick={() => editor.current?.chain().focus().toggleBold().run()}><Bold size={16}/></button>
             <button aria-label="斜体" onClick={() => editor.current?.chain().focus().toggleItalic().run()}><Italic size={16}/></button>
             <button aria-label="列表" onClick={() => editor.current?.chain().focus().toggleBulletList().run()}><List size={16}/></button>
             <button aria-label="撤销" onClick={() => editor.current?.chain().focus().undo().run()}><Undo2 size={16}/></button>
             <small>{length} 字</small>
-          </div>}
+          </div>
           <div className="sheet" ref={mount}/>
         </div>
       </div>
-      {writable && <div className="resources" hidden={!open || focus} role="region" aria-label="研究资料">
+      {isEditing && <div className="resources" hidden={!open || focus} role="region" aria-label="研究资料">
         <div className="row"><Library size={19}/><h2>研究资料</h2>
           <button aria-label="关闭资料" onClick={() => setOpen(false)}><X size={18}/></button></div>
         <div className="tools writing-tabs">

@@ -74,11 +74,10 @@ export async function chapters(input: string, signal?: AbortSignal) {
 
 export type Reading = { key: string; bookTitle: string; chapter: string; excerpt: string; highlightedAt: number };
 
-export async function recentHighlights(days: number, now = new Date()) {
-  if (days !== 3 && days !== 7) throw new ReadError("请选择近 3 天或近 7 天。");
+export async function recentHighlights(now = new Date()) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - (days - 1));
+  start.setDate(start.getDate() - 2);
   const since = start.getTime() / 1000;
   const books = new Map<string, string>();
   let latest = 0;

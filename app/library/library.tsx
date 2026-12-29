@@ -95,9 +95,9 @@ export default function Library({ initial }: { initial: Source[] }) {
     <dialog ref={modal} aria-label="选择文章">
       <h2>选择文章</h2>
       {pending && <blockquote><SourceText item={pending}/></blockquote>}
-      <input type="search" aria-label="搜索文章标题" placeholder="搜索编辑中的文章" value={title}
+      <input type="search" aria-label="搜索文章标题" placeholder="搜索写作中的稿件" value={title}
         onChange={e => { setTitle(e.target.value); setPage(0); pick(undefined); }}/>
-      {!matches.length && <p>{options.length ? "未找到匹配的标题。" : "请先在编辑板点击「转为文章」。"}</p>}
+      {!matches.length && <p>{options.length ? "未找到匹配的标题。" : "请先在写作工作区创建稿件。"}</p>}
       {matches.slice(page * pageSize, (page + 1) * pageSize).map(o =>
         <button className="draft-link" key={o.id} aria-pressed={picked === o} onClick={() => pick(o)}>
           {o.title || "未命名文章"} · {new Date(o.updatedAt * 1000).toLocaleString("zh-CN")}

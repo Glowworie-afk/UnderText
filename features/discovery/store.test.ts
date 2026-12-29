@@ -45,15 +45,11 @@ it("updates stable keys without overwriting favorites or newer data and keeps di
   expect(await listTopics(db, end + 3)).toMatchObject([{ title: "读书日", isFavorite: true }]);
 });
 
-it.each(["draft", "editing", "archived", "published"] as const)("protects topics with a %s manuscript", async status => {
+it.each(["editing", "archived"] as const)("protects topics with a %s manuscript", async status => {
   await collect(db, feed, start);
   const [{ id }] = await listTopics(db, start);
   const row = await createOrResume(db, id);
-  let revision = 0;
-  for (const step of ["draft", "editing", "archived"] as const) {
-    if (step === status) break;
-    await advance(db, { id: row.id, topicId: id, status: step, revision: revision++ });
-  }
+  if (status === "archived") await advance(db, { ...row, topicId: id, revision: 0 });
   await cleanup(db, end + 1);
   expect(await createOrResume(db, id)).toEqual({ id: row.id, status });
   expect(await db.$count(articles)).toBe(1);

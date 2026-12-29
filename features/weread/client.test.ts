@@ -30,13 +30,9 @@ it("preserves three levels and rejects another book's catalog", async () => {
   await expect(chapters("b")).rejects.toThrow("不匹配");
 });
 
-it("rejects the retired today-only filter", async () => {
-  await expect(recentHighlights(1)).rejects.toThrow("近 3 天或近 7 天");
-});
-
-it.each([3, 7])("uses local midnight for %i calendar days across the Melbourne DST change", async days => {
-  const now = new Date(2026, 9, 7, 12);
-  const since = new Date(2026, 9, 8 - days).getTime() / 1000;
+it("uses local midnight for three calendar days across the Melbourne DST change", async () => {
+  const now = new Date(2026, 9, 5, 12);
+  const since = new Date(2026, 9, 3).getTime() / 1000;
   const to = now.getTime() / 1000;
   const book = (bookId: string) => ({ bookId, sort: to, noteCount: 4 });
   reply({ books: [book("a")], hasMore: 1 });
@@ -47,7 +43,7 @@ it.each([3, 7])("uses local midnight for %i calendar days across the Melbourne D
       updated: [mark, mark, { ...mark, createTime: since - 1, bookmarkId: "2" },
         { ...mark, createTime: to + 1, bookmarkId: "3" }, { ...mark, bookId: "other" }] });
   }
-  const result = await recentHighlights(days, now);
+  const result = await recentHighlights(now);
   expect(params(1).lastSort).toBe(to);
   expect(result.partial).toBe(true);
   expect(result.rows.map(row => row.chapter).sort()).toEqual(["章a", "章b"]);

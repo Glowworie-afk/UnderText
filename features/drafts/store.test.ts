@@ -51,15 +51,13 @@ it("rejects stale writes and deletes, allowing only the latest draft revision", 
   expect(await db.select().from(topics)).toHaveLength(1);
 });
 
-it("does not recreate, overwrite or delete a manuscript after conversion", async () => {
+it("does not recreate, overwrite or delete a manuscript from a stale tab after archiving", async () => {
   await createOrResume(db, "B");
   const [draft] = await db.select().from(articles);
-  for (const status of ["editing", "archived"] as const) {
-    await db.update(articles).set({ status, topicSnapshot: "{}" });
-    expect((await createOrResume(db, "B")).status).toBe(status);
-    expect(await writeDocument(db, draft, doc)).toBeNull();
-    expect(await removeDraft(db, draft)).toBe(false);
-  }
+  await advance(db, draft);
+  expect(await createOrResume(db, "B")).toEqual({ id: draft.id, status: "archived" });
+  expect(await writeDocument(db, draft, doc)).toBeNull();
+  expect(await removeDraft(db, draft)).toBe(false);
 });
 
 it("rejects malformed input and leaves stored content intact on a failed write", async () => {
@@ -87,17 +85,11 @@ it("keeps one manuscript and the original topic across all transitions", async (
   await writeDocument(db, await read(), doc);
   const initial = await read();
   const results = await Promise.all([advance(db, initial), advance(db, initial)]);
-  expect(results.filter(Boolean)).toEqual(["editing"]);
+  expect(results.filter(Boolean)).toEqual(["archived"]);
   await db.update(topics).set({ title: "修改后的选题" });
   await writeDocument(db, await read(), doc, "新标题");
-  expect(await advance(db, await read())).toBe("archived");
+  expect(await advance(db, await read())).toBeNull();
   expect(await removeDraft(db, await read())).toBe(false);
-  expect(await advance(db, await read())).toBe("published");
-  const published = await read();
-  expect(published.publishedAt).toBeGreaterThan(0);
-  expect(await writeDocument(db, published, doc, "发布后修改")).toBeNull();
-  expect(await read()).toEqual(published);
-  expect(await advance(db, await read())).toBe("archived");
   const rows = await db.select().from(articles);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
@@ -107,7 +99,7 @@ it("keeps one manuscript and the original topic across all transitions", async (
   expect(JSON.parse(rows[0].topicSnapshot!).title).toBe("原始选题");
 });
 
-it("rolls back conversion on failure without dropping a saved draft", async () => {
+it("rolls back archiving on failure without dropping a saved draft", async () => {
   await createOrResume(db, "保留草稿");
   const [original] = await db.select().from(articles);
   await db.$client.execute("PRAGMA query_only = ON");

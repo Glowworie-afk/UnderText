@@ -8,18 +8,18 @@ async function begin(page: Page, title: string) {
   await expect(page.getByRole("textbox", { name: "编辑板" })).toBeVisible();
 }
 
-test("keeps the same manuscript through conversion, archive and local publication", async ({ page }) => {
+test("keeps the same manuscript through archiving and subsequent edits", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await begin(page, "一段闲暇");
   const id = new URL(page.url()).searchParams.get("id");
   await page.getByRole("textbox", { name: "编辑板" }).fill("周末没有清单。");
-  await button("转为文章").dblclick();
-  const body = page.getByRole("textbox", { name: "正文" });
-  await expect(body).toHaveText("周末没有清单。");
+  await expect(button("转为文章")).toHaveCount(0);
+  await expect(page.getByLabel("文章标题")).toBeEditable();
+  const body = page.getByRole("textbox", { name: "编辑板" });
   expect(new URL(page.url()).searchParams.get("id")).toBe(id);
   await expect(page.getByText(/最近编辑|本地工作区/)).toHaveCount(0);
   await page.getByRole("link", { name: "← 写作工作区" }).click();
-  const entry = page.getByRole("link", { name: /一段闲暇.*编辑中/ });
+  const entry = page.getByRole("link", { name: /一段闲暇.*写作中/ });
   await expect(entry).toHaveCount(1);
   await entry.click();
   await expect(body).toHaveText("周末没有清单。");
@@ -32,37 +32,34 @@ test("keeps the same manuscript through conversion, archive and local publicatio
   await page.goto("/?view=drafts");
   await expect(row).toHaveCount(0);
   await page.goto("/?view=archive");
-  await button("标记已发布").click();
-  await expect(button("改为未发布")).toBeVisible();
+  await expect(page.getByText(/已发布|未发布/)).toHaveCount(0);
   await row.click();
-  await expect(body).toHaveText("周末没有清单。");
-  await expect(button("删除草稿")).toHaveCount(0);
-  await expect(body).not.toBeEditable();
-  await expect(page.getByLabel("文章标题")).not.toBeEditable();
-  await expect(button("保存修改")).toHaveCount(0);
-  await page.getByRole("link", { name: "← 归档" }).click();
-  page.once("dialog", dialog => dialog.accept());
-  await button("改为未发布").click();
-  await expect(button("标记已发布")).toBeVisible();
-  await row.click();
-  await expect(body).toHaveText("周末没有清单。");
-  await expect(body).toBeEditable();
+  const archived = page.getByRole("textbox", { name: "正文" });
+  await expect(archived).toHaveText("周末没有清单。");
+  await expect(button("删除稿件")).toHaveCount(0);
+  await page.getByLabel("文章标题").fill("周末随笔");
+  await archived.fill("修订后的文字");
+  await button("保存修改").click();
+  await expect(page).toHaveURL(/view=archive$/);
+  await page.getByRole("link", { name: /周末随笔/ }).click();
+  await expect(archived).toHaveText("修订后的文字");
   expect(new URL(page.url()).searchParams.get("id")).toBe(id);
 });
 
-test("keeps unsaved input on a failed save and retries before conversion", async ({ page }) => {
+test("keeps unsaved input on a failed save and retries before archiving", async ({ page }) => {
   await begin(page, "暂时断网");
   const board = page.getByRole("textbox", { name: "编辑板" });
   await page.route("**/*", route => route.request().method() === "POST"
     ? route.abort() : route.continue());
   await board.fill("不能丢失的文字");
-  await page.getByRole("button", { name: "转为文章" }).click();
+  await page.getByRole("button", { name: "归档文章" }).click();
   await expect(page.getByRole("button", { name: "重试保存" })).toBeVisible();
   await expect(board).toHaveText("不能丢失的文字");
   await page.unrouteAll();
   await page.getByRole("button", { name: "重试保存" }).click();
   await expect(page.getByRole("status")).toHaveText("已自动保存");
-  await page.getByRole("button", { name: "转为文章" }).click();
+  await page.getByRole("button", { name: "归档文章" }).click();
+  await page.getByRole("link", { name: /暂时断网/ }).click();
   await expect(page.getByRole("textbox", { name: "正文" })).toHaveText("不能丢失的文字");
 });
 

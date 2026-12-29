@@ -28,7 +28,7 @@ export const topics = sqliteTable("topics", {
 export const articles = sqliteTable("articles", {
   id: integer().primaryKey(),
   topicId: integer("topic_id").notNull().unique().references(() => topics.id, { onDelete: "restrict" }),
-  status: text({ enum: ["draft", "editing", "archived", "published"] }).notNull().default("draft"),
+  status: text({ enum: ["editing", "archived"] }).notNull().default("editing"),
   title: text().notNull().default(""),
   angle: text(),
   researchContext: text("research_context").notNull().default("{}"),
@@ -37,22 +37,19 @@ export const articles = sqliteTable("articles", {
   titleExamples: text("title_examples").notNull().default("[]"),
   coverPath: text("cover_path"),
   coverPrompt: text("cover_prompt"),
-  topicSnapshot: text("topic_snapshot"),
+  topicSnapshot: text("topic_snapshot").notNull(),
   revision: integer().notNull().default(0),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
   publishedAt: integer("published_at"),
   publishedUrl: text("published_url"),
 }, t => [
-  check("valid_status", sql`${t.status} in ('draft','editing','archived','published')`),
+  check("valid_status", sql`${t.status} in ('editing','archived')`),
   check("valid_context", sql`json_type(${t.researchContext}) = 'object'`),
   check("valid_content", sql`json_type(${t.content}) = 'object'`),
   check("valid_tags", sql`json_type(${t.tags}) = 'array'`),
   check("valid_examples", sql`json_type(${t.titleExamples}) = 'array'`),
   check("valid_snapshot", sql`json_type(${t.topicSnapshot}) = 'object'`),
-  check("snapshot_on_save", sql`(${t.status} = 'draft') = (${t.topicSnapshot} is null)`),
-  check("publish_time", sql`(${t.status} = 'published') = (${t.publishedAt} is not null)`),
-  check("publish_url", sql`${t.status} = 'published' or ${t.publishedUrl} is null`),
   index("idx_article_list").on(t.status, t.updatedAt),
 ]);
 

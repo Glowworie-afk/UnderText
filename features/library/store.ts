@@ -37,9 +37,9 @@ export type Target = Awaited<ReturnType<typeof targets>>[number];
 const key = z.object({ id: z.int().positive(), revision: z.int().nonnegative() });
 export type Destination = z.infer<typeof key>;
 
-async function manuscript(tx: Tx, target: Destination, status: "editing" | "draft") {
+async function manuscript(tx: Tx, target: Destination) {
   const { id, revision } = key.parse(target);
-  return tx.select().from(articles).where(and(eq(articles.id, id), eq(articles.status, status),
+  return tx.select().from(articles).where(and(eq(articles.id, id), eq(articles.status, "editing"),
     eq(articles.revision, revision))).get();
 }
 
@@ -80,7 +80,7 @@ function insert(doc: JSONContent, ids: number[], section?: string, caret?: numbe
 
 export function appendFavorite(db: DB, target: Destination, id: number) {
   return db.transaction(async tx => {
-    const row = await manuscript(tx, target, "editing");
+    const row = await manuscript(tx, target);
     if (!row) return null;
     const found = await tx.select({ id: materials.id }).from(materials)
       .where(and(eq(materials.id, z.int().positive().parse(id)), eq(materials.isFavorite, true))).get();
@@ -102,7 +102,7 @@ export type InsertTarget = Destination & { section: string; caret?: number; stat
 export async function applyHighlights(db: DB, selection: Selection | number, target?: InsertTarget) {
   const chosen = typeof selection === "number" ? [] : z.array(selectionSchema).min(1).max(50).parse(selection);
   return db.transaction(async tx => {
-    const row = target && await manuscript(tx, target, target.status === "editing" ? "editing" : "draft");
+    const row = target && await manuscript(tx, target);
     if (target && !row) return null;
     const entries = [];
     if (typeof selection === "number") {

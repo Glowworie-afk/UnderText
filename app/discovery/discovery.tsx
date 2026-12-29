@@ -136,8 +136,7 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
                   <ExternalLink size={14}/>去{label}查看</a>}
                 <button className="primary" disabled={busy} onClick={() => run(async () => {
                   window.location.assign(await openTopic(item.id, !item.status));
-                })}><BookOpen size={15}/>{!item.status ? "选题并找书" : item.status === "draft"
-                  ? "继续写作" : item.status === "editing" ? "打开正文" : "查看归档"}</button>
+                })}><BookOpen size={15}/>{!item.status ? "选题并找书" : item.status === "editing" ? "继续写作" : "查看归档"}</button>
               </div>
             </div>
           </details>

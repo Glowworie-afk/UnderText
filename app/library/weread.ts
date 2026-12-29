@@ -19,8 +19,8 @@ export async function catalog(bookId: string) {
   return read(chapters(bookId));
 }
 
-export async function synchronize(days: number) {
-  return read(recentHighlights(days));
+export async function synchronize() {
+  return read(recentHighlights());
 }
 
 export async function historyPage(cursor?: number) {

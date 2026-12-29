@@ -15,6 +15,13 @@
       "when": 1797682056977,
       "tag": "0001_topic_detail",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798523653558,
+      "tag": "0002_manuscript_states",
+      "breakpoints": true
     }
   ]
 }

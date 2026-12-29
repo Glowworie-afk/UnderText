@@ -1,70 +1,99 @@
 # UnderText
 
-A local-first Chinese writing workspace for researching a topic, collecting reading highlights, and drafting articles.
+*Discover the ideas beneath the headlines.*
 
-A writer can start with a public trend or a question, find relevant chapters, attach citations and turn one draft into an archived article. The interface is in Simplified Chinese.
+UnderText is a local-first research and writing workspace for people who write in Chinese. Start with a headline or your own question, find book chapters worth reading, and bring selected passages into the draft with their sources attached.
 
-## Architecture
+[Quick start](#quick-start) · [Research workflow](#research-workflow) · [Engineering decisions](#engineering-decisions) · [Documentation](#documentation) · [Chinese README](README.zh-CN.md)
 
-Next.js App Router serves the UI and local API on loopback. Tiptap edits a single document. Server Actions save revisions through Drizzle and SQLite. The same manuscript ID follows the article from draft to archive. Route Handlers run cancellable research tasks. The Vercel AI SDK calls local Ollama, and Zod validates the results against actual catalog IDs.
+![UnderText showing a Chinese draft about concentration in libraries alongside a research question, search terms and recommended chapters](docs/screenshots/writing-workspace.png)
 
-## Local development
+*The working editor with a fictional draft and simulated research results. The interface is in Simplified Chinese.*
 
-Use Node.js 24 and npm 11. Tested on macOS with Node.js 24.3.0 and npm 11.4.2.
-From the repository root, run:
+## Quick start
+
+Use Node.js 24 and npm 11. From the repository root, run the following in a macOS or Linux shell.
 
 ```sh
 npm ci
-npm run dev
+UNDERTEXT_OFFLINE=1 npm run dev
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000). No credentials, external accounts, or running model are required. Press Ctrl+C to stop the server. Development and production builds use Turbopack. Development checks for file changes every 1.5 seconds because native filesystem events were unavailable in the development sandbox.
+Open [127.0.0.1:3000](http://127.0.0.1:3000). Offline mode skips trend feeds, news searches and WeRead.
 
-The first page request creates `data/undertext.sqlite` and applies pending migrations. The database stays on this computer. Keep the data directory private. If initialization fails, check directory permissions and the migration files. Never delete a personal database to fix a migration issue.
+Without an API key or model, you can write, autosave and archive articles locally. Archived articles remain editable.
 
-## Try it without credentials
+Press Ctrl+C to stop the server. To try online features, configure the [optional integrations](#optional-integrations) and restart with `npm run dev`.
 
-After installing dependencies, run `UNDERTEXT_OFFLINE=1 npm run dev` in a terminal and keep it open. The following example is fictional.
+## Research workflow
 
-1. Click **自定义选题** (New topic), enter **雨天的图书馆** (The library on a rainy day) and choose **进入工作区**.
-2. In **编辑板** (Draft), type *窗外的雨声盖过了翻书声。* Wait for **已保存** (Saved) and refresh to check that the sentence remains.
-3. Choose **保存为文章** (Save as article). Edit the same document under **最近编辑** (Recent), then choose **保存并归档** (Archive).
-4. Find it in **归档 → 未发布** (Archive → Unpublished). **标记已发布** only updates the local record.
+*How does the presence of strangers affect attention?* Start with a question like this, choose search terms and review suggested chapters. Read the sources, then insert selected WeRead highlights with the book and chapter attached.
+
+A catalog match confirms that a chapter exists. Read it to check whether it supports your claim. Recommendations can take over a minute or return no matches. You can cancel and keep writing.
+
+Previewing highlights does not save them. Only selections you add or insert are stored locally.
+
+## Engineering decisions
+
+| Problem | Implementation |
+| --- | --- |
+| Concurrent edits | [Revision checks](features/drafts/store.ts) reject stale writes while preserving unsaved text in the editor. |
+| Repeated citations | Drizzle saves the [Tiptap document](features/drafts/document.ts) and its reference links in one SQLite transaction. |
+| Invalid chapter IDs | [Zod](features/research/model.ts) checks structure. The [recommendation pipeline](features/research/recommend.ts) checks IDs against the catalog. |
+| Late responses | The [research panel](app/research/panel.tsx) cancels stale requests and caches batches per question and search. |
+
+[Architecture](docs/ARCHITECTURE.md) traces requests from Next.js to SQLite, WeRead and Ollama.
 
 ## Optional integrations
 
-Set these variables in an ignored `.env.local` and restart the server. Keep keys, private notes and SQLite files out of Git.
+Set the variables you need in an ignored `.env.local` file and restart the server.
 
-| Setting | Effect |
+| Variable | Behavior |
 | --- | --- |
-| `UNDERTEXT_OFFLINE=1` | Skip news, chart refreshes and WeRead. Local editing remains available. |
-| `UNDERTEXT_NEWS_DISABLED=1` | Skip background searches while keeping charts and WeRead available. |
-| `WEREAD_API_KEY` | Enable book search, chapter lists and highlight sync. |
-| `OLLAMA_MODEL` | Use an installed local model such as `qwen3.5:4b` at `127.0.0.1:11434`. No paid fallback. |
+| `WEREAD_API_KEY` | Enables WeRead book search, chapter lookup and highlight sync. Manual search works without Ollama. |
+| `OLLAMA_MODEL` | Selects an installed local model at `127.0.0.1:11434`. There is no paid fallback. Chapter recommendations also require WeRead. |
+| `UNDERTEXT_NEWS_DISABLED=1` | Skips background news searches while keeping feeds and WeRead available. |
+| `UNDERTEXT_OFFLINE=1` | Skips external feeds, news and WeRead. Local editing remains available. |
+| `UNDERTEXT_DB_PATH` | Overrides the default database path, useful for a separate demo workspace. |
 
-**Discovery.** 热点发现 shows Weibo trending searches alongside Bilibili and Douban observations using [NewsNow source mappings](https://github.com/ourongxing/newsnow/tree/a9e1fc0/server/sources) ([MIT license](docs/NEWSNOW-LICENSE.txt)). The 24/48/72-hour filters use the last observed time. Missing periods cannot be backfilled. Zhihu and Xiaohongshu tabs are hidden. Existing favorites remain accessible.
+**Network boundaries.** For public trends, background lookup sends the original chart title to Google News and Bing. Custom topics skip that lookup. Treat returned snippets as unverified. Book searches send the selected terms to WeRead. Keep credentials, personal notes and database files out of Git.
 
-**Research.** 研究取材 searches Google News and Bing with the public chart title only. Manual topics skip this step. Treat snippets as unverified. Add your own question or accept a suggestion. Confirm up to five terms before sending them to WeRead. Recommendations use catalog entries only. A batch can take over a minute, time out or contain no matches. Use manual book search without Ollama. Refreshing clears temporary recommendations.
+**Discovery.** Weibo, Bilibili and Douban feeds use [NewsNow source mappings](https://github.com/ourongxing/newsnow/tree/a9e1fc0/server/sources) ([MIT license](docs/NEWSNOW-LICENSE.txt)). The 24-hour, 48-hour and 72-hour filters use the last observation time. Refreshing cannot reconstruct earlier charts.
 
-**Reading.** 同步划线 shows the last three or seven local calendar days. Selected references store the book, chapter, time and a deduplication digest. The excerpt is temporary. Add a shared note in the editor or 素材库 (Library). Removing a bookmark preserves existing citations.
+## Storage and recovery
 
-**Recovery.** On save failure, keep the tab open and choose 重试保存. On a revision conflict, copy the unsaved text before refreshing.
+On first use, UnderText creates `data/undertext.sqlite` and applies migrations. Back up before upgrades. For startup errors, check permissions and migration files. Never delete your database to fix startup.
+
+- Retry failed saves in the open tab. On conflict, copy unsaved text and title changes before reloading.
+- Reloading clears temporary background notes and recommendations.
+- Restored excerpts also appear in archived articles that cite them.
 
 ## Verification
 
-- `npm run check` runs TypeScript, ESLint, Vitest, and a production build. CI runs the same command after a clean install.
-- After a production build, run `npx playwright install chromium` once and `npm run test:e2e` to test the writing workflow on port 3187 with a separate database.
-- `npm test` uses disposable SQLite files in the system temporary directory.
-- `npm run build` followed by `npm start` serves the production build on loopback.
-- After changing [the schema](lib/db/schema.ts), run `npm run db:generate -- --name=describe_change`. Review and version the generated SQL and metadata together. Back up personal data before applying changes.
+```sh
+npm run check
+npx playwright install chromium
+npm run test:e2e
+```
 
-## Design
+[CI](.github/workflows/ci.yml) uses a separate browser test database on port 3187. See [verification results and limits](docs/UAT.md).
 
-[Requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Directory guide](docs/ARCHITECTURE.md#项目目录结构) · [Data model](docs/DATA_MODEL.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+## Documentation
 
-## Development and releases
+The detailed project documents are in Chinese.
 
-Open an issue with acceptance criteria, then branch from main using a feature/ or fix/ prefix.
-Link the issue in a pull request, review the diff and wait for the check job before merging.
-Use English Conventional Commits. Verify affected workflows with synthetic data.
-For releases, update the package version and [changelog](CHANGELOG.md), then tag the tested main commit and publish GitHub release notes.
+| Read about | Documents |
+| --- | --- |
+| Product and interaction design | [Requirements](docs/PRD.md) · [UI and prototypes](docs/UI_DESIGN.md) |
+| AI research | [Prompt design and validation](docs/PROMPT_DESIGN.md) |
+| Implementation | [Architecture and directory guide](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) |
+| Delivery | [Roadmap](docs/ROADMAP.md) · [Acceptance records](docs/UAT.md) · [Changelog](CHANGELOG.md) |
+
+<details>
+<summary>Development and releases</summary>
+
+- Use `npm run build` followed by `npm start` to serve a production build on loopback.
+- After changing [the schema](lib/db/schema.ts), run `npm run db:generate -- --name=describe_change`. Review and version the generated SQL and metadata together.
+- Follow the [development guide](AGENTS.md) for reviews and commits. For releases, update the version and changelog, tag the tested main commit and publish release notes.
+
+</details>

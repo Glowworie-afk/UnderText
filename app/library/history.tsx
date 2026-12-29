@@ -1,10 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Reading } from "../../features/weread/client";
 import type { Source } from "../../features/drafts/document";
-import { historyPage } from "./weread";
+import { historyBatches, type Mark } from "./history-batches";
 import { apply } from "./actions";
-
-type Mark = Reading & { highlightId: string };
 
 export default function History({ favorites, busy, saved, children }: {
   favorites: Source[];
@@ -40,23 +37,20 @@ export default function History({ favorites, busy, saved, children }: {
     setLoading(true);
     setMessage("");
     setPartial(false);
-    const found = new Map<string, Mark>();
-    let cursor: number | undefined;
     try {
-      do {
-        const page = await historyPage(cursor);
+      let count = 0;
+      for await (const page of historyBatches()) {
         if (token !== generation.current) return;
-        if (!page.data) {
+        if (!page.rows) {
           setPartial(true);
           setMessage(page.error);
           return;
         }
-        if (page.data.partial) setPartial(true);
-        for (const row of page.data.rows) found.set(row.key, row);
-        setRows([...found.values()].sort((a, b) => b.highlightedAt - a.highlightedAt));
-        cursor = page.data.next;
-      } while (cursor !== undefined);
-      if (!found.size) setMessage("未找到划线，请检查微信读书账号。");
+        if (page.partial) setPartial(true);
+        setRows(page.rows);
+        count = page.rows.length;
+      }
+      if (!count) setMessage("未找到划线，请检查微信读书账号。");
     } catch {
       if (token === generation.current) setPartial(true);
     } finally {
