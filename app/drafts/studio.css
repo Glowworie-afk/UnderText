@@ -67,3 +67,8 @@ body:has(.focused) main { margin-left: 0; }
   .studio-head button { padding: 6px; font-size: 13px; }
   .manuscript { width: 89%; margin-top: 18px; }
 }
+
+.offline { margin-top: 14px; padding: 12px; background: #f5ecda; border-radius: 8px; }
+.offline p { margin: 0 0 8px; }
+.resources .research article button { margin: 4px 0 4px 8px; font-size: 13px; }
+.resources .research .tools button { overflow-wrap: anywhere; max-width: 100%; }

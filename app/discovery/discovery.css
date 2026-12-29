@@ -32,3 +32,31 @@
 .preview p { border-left: 2px solid #c9ae92; padding-left: 14px; margin: 0; white-space: pre-line; }
 .preview .row { margin-top: 14px; }
 .preview a { color: inherit; display: flex; gap: 6px; align-items: center; text-decoration: none; }
+
+.clear-filter { margin-left: 8px; color: #24584e; }
+.notice summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+@media (max-width: 720px) {
+  body:has(.discovery) aside { display: grid; grid-template-columns: 1fr auto; padding: 6px 10px 0; }
+  body:has(.discovery) .brand { padding: 0; font-size: 17px; }
+  body:has(.discovery) .new { margin: 0; min-height: 44px; }
+  body:has(.discovery) nav, body:has(.discovery) .recent { grid-column: 1 / -1; }
+  body:has(.discovery) nav a { padding: 10px 7px; margin: 0; }
+  body:has(.discovery) .recent:not(:has(a)), main:has(.discovery) header:has(.ready) { display: none; }
+  .content:has(.discovery) { padding: 8px 12px; }
+  .discovery h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .discovery .buttons { display: grid; grid-template-columns: auto minmax(0,1fr) 44px; width: 100%; margin: 0; gap: 5px; }
+  .discovery .buttons input { width: 100%; min-width: 0; font-size: 16px; }
+  .discovery button, .discovery input, .filters select { min-height: 44px; min-width: 44px; justify-content: center; }
+  .discovery .filters { gap: 5px; margin: 0; font-size: 13px; }
+  .filters button { font-size: 13px; gap: 3px; }
+  .filters select { padding: 3px; }
+  .discovery .notice { margin: 4px 0 8px; }
+  .group > summary { padding: 6px 9px; }
+  .group > summary small:last-child { margin-left: 6px; }
+}
+@media (min-width: 721px) and (max-width: 1024px) {
+  .discovery button, .discovery input, .filters select { min-width: 44px; min-height: 44px; justify-content: center; }
+  .discovery .filters { margin-top: 8px; gap: 10px; }
+  .discovery .notice { margin: 6px 0; }
+  .discovery .buttons { margin-top: 4px; }
+}

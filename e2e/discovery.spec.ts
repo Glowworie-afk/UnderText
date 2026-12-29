@@ -22,3 +22,20 @@ test("filters by last observation without fetching again and pauses Xiaohongshu"
   await expect(items).toHaveCount(2);
   expect(calls).toBe(1);
 });
+
+test("reveals filtered favorites and restores the original platform", async ({ page }) => {
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.route("**/discovery", route => route.fulfill({ json: {
+    rows: [{ id: 900, title: "测试收藏", source: "weibo", isFavorite: true, lastSeenAt: Date.now() / 1000 }],
+    enabled: ["weibo"], failed: [], throttled: false,
+  } }));
+  await page.goto("/");
+  await expect(button("选题收藏 1")).toBeVisible();
+  await button("B 站").click();
+  await button("选题收藏 1").click();
+  await expect(page.getByText("收藏共 1 条 · 当前筛选 0 条")).toBeVisible();
+  await button("查看全部收藏").click();
+  await expect(page.getByText("测试收藏", { exact: true })).toBeVisible();
+  await button("选题收藏 1").click();
+  await expect(button("B 站")).toHaveAttribute("aria-pressed", "true");
+});

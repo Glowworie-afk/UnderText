@@ -21,6 +21,11 @@ import type { Version } from "../../features/drafts/store";
 type Draft = Version & { sources: Source[]; title: string; content: string };
 
 export default function DraftEditor({ draft, startResearch }: { draft: Draft; startResearch: boolean }) {
+  const [fields, setFields] = useState("");
+  const [generatedFor, setGeneratedFor] = useState("");
+  const [selections, setSelections] = useState(() => new Map<string, string[]>());
+  const [revision, setRevision] = useState(0);
+  const manual = useRef<HTMLDetailsElement>(null);
   const [ideas, setIdeas] = useState<Suggestion[]>([]);
   const [context, setContext] = useState<Background>();
   const [showBackground, setShowBackground] = useState(false);
@@ -46,7 +51,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
   const [editing, setEditing] = useState<Question>();
   const [items, setItems] = useState(() => questions(JSON.parse(draft.content)));
   const [active, setActive] = useState("");
-  const [status, setStatus] = useState("已保存");
+  const [status, setStatus] = useState("已自动保存");
   const [locked, setLocked] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const version = useRef<Version>({ status: draft.status, id: draft.id, topicId: draft.topicId, revision: draft.revision });
@@ -87,7 +92,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
           return false;
         }
       }
-      setStatus("已保存");
+      setStatus("已自动保存");
       return true;
     }
 
@@ -183,6 +188,9 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
       });
       if (after) {
         instance.commands.setTextSelection(after);
+        const inserted = instance.view.nodeDOM(after - 1);
+        if (inserted instanceof HTMLElement && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+          inserted.animate([{ backgroundColor: "#f4ddac" }, { backgroundColor: "#edf1e9" }], 1400);
         instance.commands.scrollIntoView();
         setLocated(true);
       }
@@ -240,8 +248,16 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     if (!result.success) return setInvalid(true);
     const q = result.data;
     if (items.some(item => item.id !== q.id && item.title === q.title)) return setInvalid(true);
-    if (editing?.id) { updateQuestion(q); setActive(q.id); }
-    else addQuestion(q);
+    if (editing?.id) {
+      setSelections(prev => {
+        const next = new Map(prev);
+        next.delete(q.id);
+        return next;
+      });
+      setRevision(r => r + 1);
+      updateQuestion(q);
+      setActive(q.id);
+    } else addQuestion(q);
     dialog.current?.close();
   }
 
@@ -258,7 +274,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
         } else if (isDraft || isEditing) {
           const next = await transition(version.current);
           if (next === "editing") url = "/?view=recent&id=" + draft.id;
-          if (next === "archived") url = "/?view=archive";
+          if (next === "archived") url = "/?view=archive&archived=" + draft.id;
         } else {
           url = "/?view=archive&status=" + draft.status;
         }
@@ -284,7 +300,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
         setOpen(!open);
       }}><BookOpen size={16}/>{open ? "收起资料" : "查找资料"}</button>}
       <button disabled={locked} onClick={() => finish()}>
-        {isDraft ? "保存为文章" : isEditing ? "保存并归档" : "保存修改"}
+        {isDraft ? "转为文章" : isEditing ? "归档文章" : "保存修改"}
       </button>
       {isDraft && <details><summary aria-label="更多操作">•••</summary>
         <button disabled={locked} onClick={() => finish(true)}><Trash2 size={15}/>删除草稿</button>
@@ -298,7 +314,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
       <div className="paper">
         <div className="manuscript">
           <div className="landscape" aria-hidden="true"/>
-          <small className="stage">UnderText　 /　 {isDraft ? "草稿" : isEditing ? "文章" : "归档"}</small>
+          <small className="stage">UnderText　 /　 {isDraft ? "草稿" : isEditing ? "文章 · 已转入最近编辑" : "归档"}</small>
           {isDraft ? <h1>{draft.title}</h1> : <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
             disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
             onChange={() => schedule.current()}/>}
@@ -314,6 +330,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
             sources.set(updated.id, updated);
             // Citations are atomic views. Refresh every occurrence without rewriting the manuscript.
             mount.current?.querySelectorAll(`[data-material="${updated.id}"]`).forEach(block => {
+              block.querySelector<HTMLElement>(".reader-note")!.hidden = !updated.personalInsight;
               block.querySelector(".insight")!.textContent = updated.personalInsight;
               block.querySelector("button")!.textContent = updated.personalInsight ? "编辑个人理解" : "添加个人理解";
             });
@@ -330,16 +347,25 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
         <fieldset disabled={locked}>
           <div hidden={tab !== "研究取材"}>
             <button className="background-toggle" aria-expanded={showBackground} onClick={() => setShowBackground(!showBackground)}>选题背景 {showBackground ? "⌃" : "⌄"}</button>
-            {started && <Panel key={JSON.stringify(current) || "topic"} topic={draft.title} topicId={draft.topicId} context={context} setContext={setContext}
+            {started && <Panel key={(current?.id || "topic") + revision}
+              selected={current && selections.get(current.id)}
+              remember={words => { if (current) setSelections(prev => new Map(prev).set(current.id, words)); }}
+              fields={fields} setFields={setFields} generatedFor={generatedFor} setGeneratedFor={setGeneratedFor}
+              openBooks={() => {
+                if (manual.current) {
+                  manual.current.open = true;
+                  manual.current.querySelector("input")?.focus();
+                }
+              }} topic={draft.title} topicId={draft.topicId} context={context} setContext={setContext}
               showBackground={showBackground} select={id => { setLocated(false); setActive(id); }} remove={removeQuestion} edit={edit} current={current} questions={items} batches={batches}
               saveBatch={(key, batch) => setBatches(prev => new Map(prev).set(key, batch))}
               ideas={ideas} setIdeas={setIdeas} background={background} setBackground={setBackground}
               propose={item => addQuestion({ id: crypto.randomUUID(), title: item.question, direction: item.direction, keywords: [] })} confirm={updateQuestion}/>}
-            <details><summary>手动搜索书籍</summary><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></details>
+            <details ref={manual}><summary>手动搜索书籍</summary><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></details>
           </div>
           {tab !== "研究取材" && <p className="target">插入位置 · {located ? "正文光标处" : current?.title || "文末"}</p>}
           <div hidden={tab !== "同步划线"}><Highlights used={used} submit={submitHighlights}/></div>
-          {tab === "素材库" && <Sources insert={submitHighlights}/>}
+          {tab === "素材库" && <Sources sync={() => setTab("同步划线")} insert={submitHighlights}/>}
         </fieldset>
       </div>}
     </div>
@@ -348,7 +374,9 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
         <h2>{editing?.id ? "修改问题" : "添加问题"}</h2>
         <label>研究问题<input name="title" required maxLength={200} defaultValue={editing?.title} placeholder="你想弄清楚什么？"/></label>
         <label>研究方向<input name="direction" maxLength={50} defaultValue={editing?.direction} placeholder="例如，心理学"/></label>
+        <small>自动推荐需要研究方向。可先留空，之后补填或直接手动搜书。</small>
         <label>检索词<input name="keywords" defaultValue={editing?.keywords.join("、")} placeholder="用顿号或逗号分隔"/></label>
+        <small>最多保存 30 个词。每次打开默认选前 5 个，可换用备选词。</small>
         {invalid && <p role="alert">请填写不重复的问题，检索词最多 30 个，每个不超过 80 字。</p>}
         <div className="buttons"><button type="button" onClick={() => dialog.current?.close()}>取消</button>
           <button className="primary">确认</button></div>

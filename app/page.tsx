@@ -7,18 +7,18 @@ import NewTopic from "./drafts/new-topic";
 import { Archive, BookOpen, HardDrive, Library, Radar } from "lucide-react";
 import LibraryView from "./library/library";
 
-const recentSection = { id: "recent", label: "最近编辑", icon: BookOpen, empty: "暂无文章", hint: "保存为文章后会出现在这里。" };
+const recentSection = { id: "recent", label: "最近编辑", icon: BookOpen, empty: "暂无文章", hint: "转为文章后会出现在这里。" };
 const sections = [
   { id: "discover", label: "热点发现", icon: Radar, empty: "暂无热点", hint: "可以先自定义选题。" },
   { id: "drafts", label: "写作工作区", icon: BookOpen, empty: "还没有草稿", hint: "选定热点或自拟题目后，草稿会出现在这里。" },
   { id: "library", label: "素材库", icon: Library, empty: "还没有收藏的划线", hint: "主动收藏的微信读书划线会保留书名和章节。" },
-  { id: "archive", label: "归档", icon: Archive, empty: "暂无归档文章", hint: "保存并归档的文章会按发布状态整理。" },
+  { id: "archive", label: "归档", icon: Archive, empty: "暂无归档文章", hint: "归档后的文章会按发布状态整理。" },
 ];
 
 export default async function Home({ searchParams }: {
-  searchParams: Promise<{ view?: string; id?: string; status?: string; research?: string }>;
+  searchParams: Promise<{ view?: string; id?: string; status?: string; research?: string; archived?: string }>;
 }) {
-  const { view, id, status, research } = await searchParams;
+  const { view, id, status, research, archived } = await searchParams;
   const published = status === "published";
   const active = [...sections, recentSection].find(item => item.id === view) ?? sections[0];
   const data = await workspace(active.id, id, published).catch(() => null);
@@ -53,6 +53,8 @@ export default async function Home({ searchParams }: {
           {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft} startResearch={research === "1"}/> : data?.library ? <LibraryView initial={data.library}/> : data?.board ? <Discovery initial={data.board}/> : <>
           <h1>{active.label}</h1>
           {id && data?.rows && <p role="alert">稿件已删除或状态已改变，请查看最近编辑或归档。</p>}
+          {view === "archive" && data?.rows?.some(row => String(row.id) === archived && row.status === "archived") &&
+            <p role="status">文章已归档，可在「归档 · 未发布」中找到。</p>}
           {view === "archive" && <div className="tabs">
             <Link prefetch={false} href={`/?view=archive`} aria-current={!published ? "page" : undefined}>未发布</Link>
             <Link prefetch={false} href={`/?view=archive&status=published`} aria-current={published ? "page" : undefined}>已发布</Link>

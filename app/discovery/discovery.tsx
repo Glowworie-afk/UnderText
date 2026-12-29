@@ -73,6 +73,15 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
     finally { edits.current++; setBusy(false); }
   }
 
+  const favoriteCount = rows.filter(r => r.isFavorite).length;
+  const beforeSaved = useRef({ source: "", query: "" });
+  function toggleSaved() {
+    if (saved) {
+      setSource(beforeSaved.current.source);
+      setQuery(beforeSaved.current.query);
+    } else beforeSaved.current = { source, query };
+    setSaved(!saved);
+  }
   const visible = rows.filter(r => (!source || source === r.source) &&
     r.title.toLowerCase().includes(query.trim().toLowerCase()) &&
     (saved ? r.isFavorite : platforms.some(([key]) => key === r.source) && (!now || r.lastSeenAt >= now - hours * 3600)));
@@ -80,16 +89,19 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
     <div className="row">
       <h1>热点发现</h1>
       <div className="buttons">
-        <button aria-pressed={saved} onClick={() => setSaved(!saved)}><Bookmark size={16}/>
-          选题收藏 {rows.filter(r => r.isFavorite).length}</button>
+        <button aria-pressed={saved} onClick={toggleSaved}><Bookmark size={16}/>
+          选题收藏 {favoriteCount}</button>
         <input type="search" aria-label="搜索热点" placeholder="搜索热点" value={query}
           onChange={e => setQuery(e.target.value)}/>
         <button aria-label="刷新榜单" title="刷新榜单" disabled={loading || busy}
           onClick={() => load(true)}><RefreshCw size={16}/></button>
       </div>
     </div>
-    <small role="status">{saved ? "全部时间" : "近 " + hours + " 小时"}　·　{visible.length} 条
+    <small role="status">{saved ? "收藏共 " + favoriteCount + " 条 · 当前筛选 " : "近 " + hours + " 小时 · "}{visible.length} 条
       {loading ? "　正在更新…" : report?.throttled ? "　两分钟内已检查，使用缓存" : ""}</small>
+    {saved && (source || query) && <button className="clear-filter" onClick={() => {
+      setSource(""); setQuery("");
+    }}>查看全部收藏</button>}
     <div className="filters">
       <button aria-pressed={!source} onClick={() => setSource("")}>全部平台</button>
       {platforms.map(([key, label]) => <button key={key} data-source={key}
@@ -98,9 +110,9 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
         {[24,48,72].map(n => <option key={n} value={n}>近 {n} 小时</option>)}
       </select>}
     </div>
-    {!saved && <div className="notice"><small>按最近采集时间筛选，切换后立即生效。刷新只获取当前榜单，无法补采历史。</small></div>}
+    {!saved && <details className="notice"><summary>时间范围说明</summary><small>按最近采集时间筛选，切换后立即生效。刷新只获取当前榜单，无法补采历史。</small></details>}
     {error && <p role="alert">{error}</p>}
-    {!visible.length && !loading && <p>{saved ? "暂无符合条件的收藏" : "暂无匹配的热点，可调整筛选或自定义选题。"}</p>}
+    {!visible.length && !loading && !error && <p>{saved ? favoriteCount ? "当前筛选下没有收藏。" : "还没有收藏，点击热点旁的书签即可收藏。" : "暂无匹配的热点，可调整筛选或自定义选题。"}</p>}
     {(saved ? savedPlatforms : platforms).map(([key, label, type]) => {
       const items = visible.filter(r => r.source === key);
       if ((source && source !== key) || (!items.length && (saved || query.trim()))) return null;

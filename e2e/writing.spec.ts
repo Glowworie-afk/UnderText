@@ -13,13 +13,13 @@ test("keeps the same manuscript through conversion, archive and local publicatio
   await begin(page, "一段闲暇");
   const id = new URL(page.url()).searchParams.get("id");
   await page.getByRole("textbox", { name: "编辑板" }).fill("周末没有清单。");
-  await button("保存为文章").dblclick();
+  await button("转为文章").dblclick();
   const body = page.getByRole("textbox", { name: "正文" });
   await expect(body).toHaveText("周末没有清单。");
   expect(new URL(page.url()).searchParams.get("id")).toBe(id);
   await expect(page.getByRole("link", { name: "一段闲暇" })).toHaveCount(1);
   await page.getByLabel("文章标题").fill("空白的周末");
-  await button("保存并归档").click();
+  await button("归档文章").click();
   const row = page.getByRole("link", { name: /空白的周末/ });
   await expect(row).toHaveCount(1);
   await button("标记已发布").click();
@@ -43,13 +43,13 @@ test("keeps unsaved input on a failed save and retries before conversion", async
   await page.route("**/*", route => route.request().method() === "POST"
     ? route.abort() : route.continue());
   await board.fill("不能丢失的文字");
-  await page.getByRole("button", { name: "保存为文章" }).click();
+  await page.getByRole("button", { name: "转为文章" }).click();
   await expect(page.getByRole("button", { name: "重试保存" })).toBeVisible();
   await expect(board).toHaveText("不能丢失的文字");
   await page.unrouteAll();
   await page.getByRole("button", { name: "重试保存" }).click();
-  await expect(page.getByRole("status")).toHaveText("已保存");
-  await page.getByRole("button", { name: "保存为文章" }).click();
+  await expect(page.getByRole("status")).toHaveText("已自动保存");
+  await page.getByRole("button", { name: "转为文章" }).click();
   await expect(page.getByRole("textbox", { name: "正文" })).toHaveText("不能丢失的文字");
 });
 
@@ -120,7 +120,7 @@ test("preserves conflicting edits without overwriting a newer revision", async (
   const board = stale.getByRole("textbox", { name: "编辑板" });
   await expect(board).toBeVisible();
   await page.getByRole("textbox", { name: "编辑板" }).fill("新版本");
-  await expect(page.getByRole("status")).toHaveText("已保存");
+  await expect(page.getByRole("status")).toHaveText("已自动保存");
   await board.fill("旧窗口的内容");
   await expect(stale.getByRole("status")).toHaveText("版本冲突");
   await expect(board).toHaveText("旧窗口的内容");
@@ -145,4 +145,28 @@ test("keeps writing and the selected resource tab through focus mode", async ({ 
   await button("关闭资料").click();
   await expect(editor).toHaveText("第一段");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("keeps the full keyword pool but resets the selection on reopen", async ({ page }) => {
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await begin(page, "检索词备选测试");
+  await button("查找资料").click();
+  await button("添加问题").click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("研究问题").fill("什么改变了城市生活？");
+  await form.getByLabel("研究方向").fill("历史学");
+  await form.getByLabel("检索词").fill("城市、地铁、住房、交通、邻里、花园");
+  await button("确认").click();
+  await expect(button("＋ 花园")).toBeDisabled();
+  await button("移除 城市").click();
+  await button("＋ 花园").click();
+  await page.route("**/research", route => route.fulfill({ json: { results: [], exhausted: true } }));
+  const request = page.waitForRequest(r => r.url().endsWith("/research"));
+  await button("搜索章节").click();
+  expect((await request).postDataJSON().keywords).toEqual(["地铁", "住房", "交通", "邻里", "花园"]);
+  await expect(page.getByText("已自动保存")).toBeVisible();
+  await page.reload();
+  await button("查找资料").click();
+  await expect(button("移除 城市")).toBeVisible();
+  await expect(button("＋ 花园")).toBeDisabled();
 });

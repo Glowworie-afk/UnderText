@@ -17,7 +17,7 @@ test("shows only WeRead sync and reports offline status", async ({ page }) => {
   await button("收起资料").click();
   const editor = page.getByRole("textbox", { name: "编辑板" });
   await editor.fill("离线仍可保存");
-  await expect(page.getByRole("status")).toHaveText("已保存");
+  await expect(page.getByRole("status")).toHaveText("已自动保存");
   await page.reload();
   await expect(editor).toHaveText("离线仍可保存");
 });

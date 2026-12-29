@@ -130,3 +130,9 @@ dialog textarea { display: block; margin: 12px 0; width: 100%; padding: 10px; fo
 .materials article p, .citation p { white-space: pre-wrap; }
 .citation button { display: block; margin-top: 6px; font-size: 13px; }
 .citation p:empty { display: none; }
+
+.source-quote { border-left: 3px solid #b8a07b; padding-left: 12px; }
+.reader-note { margin: 12px 0; }
+.source-quote > strong, .reader-note > strong { display: block; font: 600 13px/1.8 system-ui; color: #315e52; }
+.source-quote > strong { color: #79562c; }
+.citation .source-quote p, .citation .reader-note p { margin: 0 0 6px; }

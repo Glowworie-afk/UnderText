@@ -35,15 +35,17 @@ export const extensions = (sources = new Map<number, Source>(), editableNotes = 
       const source = sources.get(node.attrs.materialId);
       if (!source) return ["div", { class: "citation" }, "来源缺失"];
       return ["div", { class: "citation", "data-material": source.id },
-        ["p", source.excerpt || ""],
-        ["p", { class: "insight" }, source.personalInsight],
+        ...(source.excerpt ? [["div", { class: "source-quote" },
+          ["strong", "原文"], ["p", source.excerpt]] as const] : []),
         ["small", sourceLabel(source)],
+        ["div", { class: "reader-note", hidden: source.personalInsight ? null : "hidden" },
+          ["strong", "我的理解"], ["p", { class: "insight" }, source.personalInsight]],
         ...(editableNotes ? [["button", { type: "button", "data-insight": source.id },
           source.personalInsight ? "编辑个人理解" : "添加个人理解"] as const] : [])];
     },
     renderText: ({ node }) => {
       const source = sources.get(node.attrs.materialId);
-      return source ? [source.excerpt, source.personalInsight, source.bookTitle, source.chapter].join(" ") : "";
+      return source ? [source.excerpt && "原文：" + source.excerpt, sourceLabel(source), source.personalInsight && "我的理解：" + source.personalInsight].filter(Boolean).join("\n") : "";
     },
   }),
   StarterKit.configure({ link: false, heading: false, codeBlock: false }),

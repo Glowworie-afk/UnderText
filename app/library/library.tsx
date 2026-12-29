@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Insight from "./insight";
-import { sourceLabel, type Source } from "../../features/drafts/document";
+import SourceText from "./source-text";
+import type { Source } from "../../features/drafts/document";
 import type { Target } from "../../features/library/store";
 import { append, choose, unstar } from "./actions";
 
@@ -73,9 +74,7 @@ export default function Library({ initial }: { initial: Source[] }) {
     {error && <p role="alert">{error}</p>}
     {!results.length && <p>{rows.length ? "没有匹配的素材。" : "还没有收藏。在写作工作区打开草稿，从「同步划线」收藏句子。"}</p>}
     {results.map(row => <article key={row.id}>
-      {row.excerpt && <p>{row.excerpt}</p>}
-      {row.personalInsight && <p>{row.personalInsight}</p>}
-      <small>{sourceLabel(row)}</small>
+      <SourceText item={row}/>
       <div className="buttons">
         <button disabled={busy} onClick={() => setInsight(row)}>{row.personalInsight ? "编辑个人理解" : "添加个人理解"}</button>
         <button disabled={busy} onClick={() => run(async () => {
@@ -93,10 +92,10 @@ export default function Library({ initial }: { initial: Source[] }) {
       onSave={updated => setRows(rows.map(row => row.id === updated.id ? updated : row))}/>}
     <dialog ref={modal} aria-label="选择文章">
       <h2>选择文章</h2>
-      {pending && <blockquote>{pending.excerpt || pending.personalInsight || sourceLabel(pending)}</blockquote>}
+      {pending && <blockquote><SourceText item={pending}/></blockquote>}
       <input type="search" aria-label="搜索文章标题" placeholder="搜索最近编辑的文章" value={title}
         onChange={e => { setTitle(e.target.value); setPage(0); pick(undefined); }}/>
-      {!matches.length && <p>{options.length ? "未找到匹配的标题。" : "请先在编辑板点击「保存为文章」。"}</p>}
+      {!matches.length && <p>{options.length ? "未找到匹配的标题。" : "请先在编辑板点击「转为文章」。"}</p>}
       {matches.slice(page * pageSize, (page + 1) * pageSize).map(o =>
         <button className="draft-link" key={o.id} aria-pressed={picked === o} onClick={() => pick(o)}>
           {o.title || "未命名文章"} · {new Date(o.updatedAt * 1000).toLocaleString("zh-CN")}

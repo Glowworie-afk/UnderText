@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布
+
+- 区分引文与个人理解，支持备选检索词、领域回显、手动搜书、目录复制与空库同步。调整收藏筛选、窄屏布局及文章状态提示。
+
+- 研究问题默认不限学科，支持填写多个领域换一组。
+
 ## [0.1.0] - 2026-12-22
 
 First local-first MVP for researching and writing Chinese articles on macOS.

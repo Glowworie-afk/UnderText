@@ -14,7 +14,8 @@ const cache = z.strictObject({
 });
 export type Cache = z.infer<typeof cache>;
 export const requestSchema = z.discriminatedUnion("task", [
-  z.strictObject({ task: z.literal("P01"), topic: field.max(300), background: z.string().max(2400).default("") }),
+  z.strictObject({ task: z.literal("P01"), topic: field.max(300), background: z.string().max(2400).default(""),
+    directions: z.array(field.max(50)).max(10).optional(), previous: z.array(field.max(200)).max(5).optional() }),
   focus.extend({ task: z.literal("P02") }),
   focus.extend({ task: z.literal("recommend"), keywords: z.array(field.max(80)).min(1).max(5),
     cache: cache.optional() }),
@@ -60,13 +61,13 @@ async function select(generate: Generate, query: z.infer<typeof focus> & { keywo
 
 export async function research(input: Input, generate: Generate, signal: AbortSignal) {
   if (input.task === "P01") {
-    const { topic, background } = input;
-    let { questions } = await ask(generate, "P01", { topic, background });
+    const { topic, task, ...context } = input;
+    let { questions } = await ask(generate, task, { topic, ...context });
     if (!questions.length && /[\p{L}\p{N}]/u.test(topic)) {
       signal.throwIfAborted();
-      ({ questions } = await ask(generate, "P01", { topic, background, focus: "只从标题措辞切入，提出一个可核实或可分析的问题。" }));
+      ({ questions } = await ask(generate, "P01", { topic, ...context, focus: "只从标题措辞切入，提出一个可核实或可分析的问题。" }));
     }
-    return { questions: questions.filter((q, i) => questions.findIndex(p => p.question === q.question) === i) };
+    return { questions: questions.filter((q, i) => !input.previous?.includes(q.question) && questions.findIndex(p => p.question === q.question) === i) };
   }
   const { direction, question } = input;
   if (input.task === "P02") {
