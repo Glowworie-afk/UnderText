@@ -96,6 +96,23 @@ export async function recentHighlights(days: number, now = new Date()) {
     if (!next || (lastSort !== undefined && next >= lastSort) || i === 9) { partial = true; break; }
     lastSort = next;
   }
+  const result = await readHighlights(books, since, now);
+  return { latest, rows: result.rows, partial: partial || result.partial };
+}
+
+export async function highlightPage(cursor?: number) {
+  const lastSort = z.int().nonnegative().optional().parse(cursor);
+  const page = notebooks.parse(await request("/user/notebooks",
+    lastSort === undefined ? { count: 9 } : { count: 9, lastSort }));
+  const next = page.books.at(-1)?.sort;
+  const stalled = !!page.hasMore && (!next || (lastSort !== undefined && next >= lastSort));
+  const books = new Map(page.books.filter(b => b.noteCount > 0).map(b => [b.bookId, b.book?.title ?? ""]));
+  const result = await readHighlights(books, 0, new Date());
+  return { rows: result.rows, partial: stalled || result.partial, next: page.hasMore && !stalled ? next : undefined };
+}
+
+async function readHighlights(books: Map<string, string>, since: number, now: Date) {
+  let partial = false;
   const found = new Map<string, Reading>();
   let succeeded = 0;
   const entries = [...books];
@@ -120,5 +137,5 @@ export async function recentHighlights(days: number, now = new Date()) {
     }));
   }
   if (books.size && !succeeded) throw new ReadError("未能读取划线，请稍后重试。");
-  return { latest, rows: [...found.values()].sort((a, b) => b.highlightedAt - a.highlightedAt), partial };
+  return { rows: [...found.values()].sort((a, b) => b.highlightedAt - a.highlightedAt), partial };
 }

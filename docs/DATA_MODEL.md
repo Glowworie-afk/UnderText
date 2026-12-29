@@ -123,7 +123,7 @@ CREATE INDEX idx_material_usage ON article_materials(material_id, article_id);
 |topics.external_key|优先采用稳定的平台 ID，缺失时用规范化链接。自拟选题以标题去除首尾空白、合并连续空白并做 NFC 规范化后的文本为键，同名恢复原稿。刷新按来源和键更新，不覆盖手动收藏。|
 |topics.last_seen_at|最近实际观察到上榜的时间。缓存重读不更新。rank 只存最近一次排名，未知留空。|
 |articles.id|创建稿件时分配正的 48 位随机整数，避免 SQLite 删除后自动重用旧稿 ID，旧标签页不能误写同题新稿。|
-|articles.status|draft 为工作区草稿，editing 为最近编辑的正文，archived 为归档未发布，published 为归档已发布。归档列表只查后两种。|
+|articles.status|draft 为工作区草稿，editing 为编辑中的正文，archived 为归档未发布，published 为归档已发布。归档列表只查后两种。|
 |articles.content|编辑板和正文共用一份富文本文档。问题标题带稳定的 questionId，用户文字直接保存在段落里，引用节点用 materialId 指向素材。无需复制正文或保留独立大纲。|
 |articles.research_context|保留已确认问题的标识、方向、检索词，以及可选背景和来源。标题文本以文档为准。未选问题、候选书、推荐批次、时间筛选和目标文章不落库。|
 |articles.topic_snapshot|从 draft 首次保存为 editing 时复制当时的标题、来源及链接。后续编辑、归档及发布不覆盖。原选题仍由外键保护。|
@@ -133,7 +133,7 @@ CREATE INDEX idx_material_usage ON article_materials(material_id, article_id);
 |reading_materials.excerpt|仅在允许时保存选中原文。出处、原文和个人理解分开。书籍与章节标识联合定位目录，同步划线的书名和章节按来源保存，不提供手动修改。|
 |article_materials|每篇稿件与同一素材只建一条关系。同一素材若在不同问题下出现多次，移除最后一个引用节点时才删除关系。|
 
-本机单账号下按 book_id 与 highlight_id 去重。微信读书来源以 weread-local 为本地命名空间，使用书籍与划线组合标识的 SHA-256 摘要去重，不保存原始标识或原文。划线时间用于区分同章记录，个人理解可后补。同一本书同一章节可有多条划线。手工登记可留空外部标识，SQLite 允许多行 NULL，应用不能依赖此唯一键对手工记录去重。外部标识不能保存时只做会话内去重，跨会话复用时选择已有素材。
+本机单账号下按 book_id 与 highlight_id 去重。微信读书来源以 weread-local 为本地命名空间，使用书籍与划线组合标识的 SHA-256 摘要去重，不保存原始标识。勾选添加、插入或确认补回时写入原文。冲突时只补空原文，不覆盖已有摘录和历史个人理解。同一本书同一章节可有多条划线。手工登记可留空外部标识，SQLite 允许多行 NULL，应用不能依赖此唯一键对手工记录去重。外部标识不能保存时只做会话内去重，跨会话复用时选择已有素材。
 
 ## 3. 写入与状态约束
 
@@ -141,15 +141,20 @@ CREATE INDEX idx_material_usage ON article_materials(material_id, article_id);
 |---|---|---|
 |开始选题|无 → draft|按 topic_id 创建或查回已有稿件。冲突不得覆盖旧稿。|
 |保存为文章|draft → editing|写入最终编辑内容、标题、选题快照与引用关系，保留原 ID。|
-|保存并归档|editing → archived|保存最后修改，移出最近编辑，进入未发布。|
+|保存并归档|editing → archived|保存最后修改，移出写作工作区，进入未发布。|
 |标记已发布|archived → published|写入发布时间及可选链接。重复请求返回现有状态。|
-|改为未发布|published → archived|清空发布信息，不重新加入最近编辑。|
+|改为未发布|published → archived|清空发布信息，不重新加入写作工作区。|
 |普通保存|原状态不变|可编辑各阶段的内容，不能以普通保存改变状态。|
 
 数据库 CHECK 保证每行字段组合有效。允许的状态迁移由服务端限定原状态与修订号，不能仅靠 CHECK 阻止跳步。写入前结束待提交的自动保存。以下为三个独立操作示例。
 
 ```sql
--- 最近编辑与素材库选文共用此查询。归档页分别查询 archived、published。
+-- 工作区包含全部未归档稿件。
+SELECT id, title, status, updated_at FROM articles
+WHERE status IN ('draft', 'editing')
+ORDER BY updated_at DESC, id DESC;
+
+-- 素材库选文仅限 editing。归档页分别查询 archived、published。
 SELECT id, title, updated_at, revision FROM articles
 WHERE status = 'editing'
 ORDER BY updated_at DESC, id DESC LIMIT :limit OFFSET :offset;

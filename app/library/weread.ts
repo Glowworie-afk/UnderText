@@ -1,6 +1,7 @@
 "use server";
 
-import { chapters, ReadError, recentHighlights, searchBooks } from "../../features/weread/client";
+import { highlightKey } from "../../features/library/store";
+import { highlightPage, chapters, ReadError, recentHighlights, searchBooks } from "../../features/weread/client";
 
 async function read<T>(task: Promise<T>) {
   try { return { data: await task }; }
@@ -20,4 +21,10 @@ export async function catalog(bookId: string) {
 
 export async function synchronize(days: number) {
   return read(recentHighlights(days));
+}
+
+export async function historyPage(cursor?: number) {
+  return read(highlightPage(cursor).then(page => ({
+    ...page, rows: page.rows.map(row => ({ ...row, highlightId: highlightKey(row.key) })),
+  })));
 }

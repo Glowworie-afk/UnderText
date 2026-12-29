@@ -27,7 +27,7 @@ export function sourceLabel(source: Source) {
   return "《" + source.bookTitle + "》 · " + (source.chapter || "章节未知") + time;
 }
 
-export const extensions = (sources = new Map<number, Source>(), editableNotes = false) => [
+export const extensions = (sources = new Map<number, Source>()) => [
   Node.create({
     name: "citation", group: "block", atom: true,
     addAttributes: () => ({ materialId: {} }),
@@ -39,9 +39,7 @@ export const extensions = (sources = new Map<number, Source>(), editableNotes = 
           ["strong", "原文"], ["p", source.excerpt]] as const] : []),
         ["small", sourceLabel(source)],
         ["div", { class: "reader-note", hidden: source.personalInsight ? null : "hidden" },
-          ["strong", "我的理解"], ["p", { class: "insight" }, source.personalInsight]],
-        ...(editableNotes ? [["button", { type: "button", "data-insight": source.id },
-          source.personalInsight ? "编辑个人理解" : "添加个人理解"] as const] : [])];
+          ["strong", "我的理解"], ["p", source.personalInsight]]];
     },
     renderText: ({ node }) => {
       const source = sources.get(node.attrs.materialId);
@@ -62,7 +60,7 @@ export function questions(doc: JSONContent): Question[] {
   return result;
 }
 
-export type Source = { highlightedAt?: number | null; personalInsight: string; id: number; bookTitle: string; chapter: string | null; excerpt: string | null };
+export type Source = { highlightId?: string | null; highlightedAt?: number | null; personalInsight: string; id: number; bookTitle: string; chapter: string | null; excerpt: string | null };
 
 export function references(doc: JSONContent, section?: string) {
   const ids = new Set<number>();

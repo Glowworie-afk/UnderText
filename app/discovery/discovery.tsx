@@ -87,7 +87,6 @@ export default function Discovery({ initial }: { initial: Topic[] }) {
     (saved ? r.isFavorite : platforms.some(([key]) => key === r.source) && (!now || r.lastSeenAt >= now - hours * 3600)));
   return <section className="discovery">
     <div className="row">
-      <h1>热点发现</h1>
       <div className="buttons">
         <button aria-pressed={saved} onClick={toggleSaved}><Bookmark size={16}/>
           选题收藏 {favoriteCount}</button>

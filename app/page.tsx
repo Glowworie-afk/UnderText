@@ -4,13 +4,12 @@ import Discovery from "./discovery/discovery";
 import ArchiveToggle from "./archive-toggle";
 import DraftEditor from "./drafts/editor";
 import NewTopic from "./drafts/new-topic";
-import { Archive, BookOpen, HardDrive, Library, Radar } from "lucide-react";
+import { Archive, BookOpen, Library, Radar } from "lucide-react";
 import LibraryView from "./library/library";
 
-const recentSection = { id: "recent", label: "最近编辑", icon: BookOpen, empty: "暂无文章", hint: "转为文章后会出现在这里。" };
 const sections = [
   { id: "discover", label: "热点发现", icon: Radar, empty: "暂无热点", hint: "可以先自定义选题。" },
-  { id: "drafts", label: "写作工作区", icon: BookOpen, empty: "还没有草稿", hint: "选定热点或自拟题目后，草稿会出现在这里。" },
+  { id: "drafts", label: "写作工作区", icon: BookOpen, empty: "还没有未归档的稿件", hint: "选定热点或自拟题目后，草稿和编辑中的文章都会显示在这里。" },
   { id: "library", label: "素材库", icon: Library, empty: "还没有收藏的划线", hint: "主动收藏的微信读书划线会保留书名和章节。" },
   { id: "archive", label: "归档", icon: Archive, empty: "暂无归档文章", hint: "归档后的文章会按发布状态整理。" },
 ];
@@ -18,15 +17,16 @@ const sections = [
 export default async function Home({ searchParams }: {
   searchParams: Promise<{ view?: string; id?: string; status?: string; research?: string; archived?: string }>;
 }) {
-  const { view, id, status, research, archived } = await searchParams;
+  const { view: requested, id, status, research, archived } = await searchParams;
+  const view = requested === "recent" ? "drafts" : requested;
   const published = status === "published";
-  const active = [...sections, recentSection].find(item => item.id === view) ?? sections[0];
+  const active = sections.find(item => item.id === view) ?? sections[0];
   const data = await workspace(active.id, id, published).catch(() => null);
   const Icon = active.icon;
   return (
     <>
       <aside>
-        <div className="brand"><span>U</span>UnderText</div>
+        <div className="brand"><span aria-hidden="true" />UnderText</div>
         <NewTopic/>
         <nav aria-label="工作区">
           {sections.map(({ label, id, icon: Symbol }) => (
@@ -35,15 +35,6 @@ export default async function Home({ searchParams }: {
             </a>
           ))}
         </nav>
-        <section className="recent">
-          <h2>最近编辑</h2>
-          {data?.recent.slice(0, 7).map(row => <a key={row.id} href={`/?view=recent&id=${row.id}`}
-            aria-current={view === "recent" && id === String(row.id) ? "page" : undefined}>
-            {row.title || "未命名文章"}</a>)}
-          {data && data.recent.length > 7 && <Link prefetch={false} href={`/?view=recent`}>查看全部</Link>}
-          {data?.recent.length === 0 && <p>暂无编辑中的文章</p>}
-        </section>
-        <footer><HardDrive size={16} />本地工作区</footer>
       </aside>
       <main>
         <header>工作区　/　{active.label}
@@ -51,8 +42,7 @@ export default async function Home({ searchParams }: {
         </header>
         <div className="content">
           {data?.draft ? <DraftEditor key={data.draft.id} draft={data.draft} startResearch={research === "1"}/> : data?.library ? <LibraryView initial={data.library}/> : data?.board ? <Discovery initial={data.board}/> : <>
-          <h1>{active.label}</h1>
-          {id && data?.rows && <p role="alert">稿件已删除或状态已改变，请查看最近编辑或归档。</p>}
+          {id && data?.rows && <p role="alert">稿件已删除或状态已改变，请查看写作工作区或归档。</p>}
           {view === "archive" && data?.rows?.some(row => String(row.id) === archived && row.status === "archived") &&
             <p role="status">文章已归档，可在「归档 · 未发布」中找到。</p>}
           {view === "archive" && <div className="tabs">
@@ -64,7 +54,8 @@ export default async function Home({ searchParams }: {
             <div className="record" key={row.id}>
               <a className="draft-link" href={`/?view=${active.id}&status=${row.status}&id=${row.id}`}>
                 <strong>{row.title || "未命名文章"}</strong>
-                <small>{new Date(row.updatedAt * 1000).toLocaleString("zh-CN")}</small>
+                <small>{active.id === "drafts" && (row.status === "draft" ? "草稿 · " : "编辑中 · ")}
+                  {new Date(row.updatedAt * 1000).toLocaleString("zh-CN")}</small>
               </a>
               {view === "archive" && <ArchiveToggle row={row}/>}
             </div>) :

@@ -15,7 +15,7 @@ export async function favorite(id: number, value: boolean) {
 
 export async function openTopic(id: number, research: boolean) {
   const row = await createOrResume(await database(), z.int().positive().parse(id));
-  const view = row.status === "draft" ? "drafts" : row.status === "editing" ? "recent" : "archive";
+  const view = row.status === "draft" || row.status === "editing" ? "drafts" : "archive";
   return "/?view=" + view + "&status=" + row.status + "&id=" + row.id +
     (research && row.status === "draft" ? "&research=1" : "");
 }

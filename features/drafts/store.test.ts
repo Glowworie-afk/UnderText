@@ -95,15 +95,14 @@ it("keeps one manuscript and the original topic across all transitions", async (
   expect(await advance(db, await read())).toBe("published");
   const published = await read();
   expect(published.publishedAt).toBeGreaterThan(0);
-  await writeDocument(db, published, doc, "发布后修改");
-  expect((await read()).status).toBe("published");
-  expect(await advance(db, published)).toBeNull();
+  expect(await writeDocument(db, published, doc, "发布后修改")).toBeNull();
+  expect(await read()).toEqual(published);
   expect(await advance(db, await read())).toBe("archived");
   const rows = await db.select().from(articles);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
     id: initial.id, status: "archived", content: initial.content,
-    title: "发布后修改", publishedAt: null, publishedUrl: null,
+    title: "新标题", publishedAt: null, publishedUrl: null,
   });
   expect(JSON.parse(rows[0].topicSnapshot!).title).toBe("原始选题");
 });

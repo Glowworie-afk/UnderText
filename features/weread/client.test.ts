@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { chapters, recentHighlights, searchBooks } from "./client";
+import { highlightPage, chapters, recentHighlights, searchBooks } from "./client";
 
 const fetcher = vi.fn();
 beforeEach(() => {
@@ -72,4 +72,18 @@ it("permits manual search without a model and reports expired authorization", as
   reply({ results: [{ books: [{ searchIdx: 1, bookInfo: { bookId: "a", title: "测试" } }] }] });
   expect((await searchBooks("测试")).books[0].title).toBe("测试");
   expect(fetcher.mock.calls.every(([url]) => url === "https://i.weread.qq.com/api/agent/gateway")).toBe(true);
+});
+
+it("loads old highlights, detects a stalled cursor and skips bookmarks", async () => {
+  const page = { hasMore: 1, books: [{ bookId: "old", sort: 100, noteCount: 2, book: { title: "旧书" } }] };
+  const mark = { bookId: "old", bookmarkId: "abc", createTime: 10, chapterUid: 5, markText: "旧划线" };
+  reply(page);
+  reply({ updated: [mark, mark, { ...mark, type: 0, bookmarkId: "skip" }] });
+  const first = await highlightPage();
+  expect(first.rows).toHaveLength(1);
+  expect(first.rows[0].excerpt).toBe("旧划线");
+  expect(first.next).toBe(100);
+  reply({ ...page, books: [{ ...page.books[0], noteCount: 0 }] });
+  expect(await highlightPage(first.next)).toMatchObject({ partial: true, next: undefined });
+  expect(params(2)).toMatchObject({ lastSort: 100 });
 });

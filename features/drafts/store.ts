@@ -55,6 +55,7 @@ export async function writeDocument(db: DB, input: Version, content: JSONContent
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 
 export async function persist(db: Tx, input: Version, content: JSONContent, title?: string) {
+  if (input.status === "published") return null;
   const doc = schema.nodeFromJSON(content);
   doc.check();
   if (doc.type !== schema.topNodeType) throw new Error("Invalid document");

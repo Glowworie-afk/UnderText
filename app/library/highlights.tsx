@@ -74,13 +74,13 @@ export default function Highlights({ submit, used }: HighlightProps) {
       </div>
       {message && <small role="status">{message}</small>}
     </div>
-    <small>划线原文仅供核对。保存出处和划线时间后，可到编辑板或素材库补写个人理解。</small>
+    <small>收藏或插入时，所选原文与出处会保存在本机。</small>
     {warning && <p role="alert">{warning}</p>}
     {rows.map(r => <article key={r.key}>
       <label className="tools">
         <input type="checkbox" disabled={busy || !r.bookTitle.trim()} checked={!!notes[r.key]} onChange={e => {
           const next = { ...notes };
-          if (e.target.checked) next[r.key] = { bookTitle: r.bookTitle, chapter: r.chapter, key: r.key, highlightedAt: r.highlightedAt };
+          if (e.target.checked) next[r.key] = r;
           else delete next[r.key];
           setNotes(next);
         }}/>

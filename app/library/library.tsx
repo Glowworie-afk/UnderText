@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Insight from "./insight";
+import History from "./history";
+import "./library.css";
 import SourceText from "./source-text";
 import type { Source } from "../../features/drafts/document";
 import type { Target } from "../../features/library/store";
@@ -9,7 +10,6 @@ import { append, choose, unstar } from "./actions";
 
 const pageSize = 6;
 export default function Library({ initial }: { initial: Source[] }) {
-  const [insight, setInsight] = useState<Source>();
   const [rows, setRows] = useState(initial);
   const [query, search] = useState("");
   const [book, filter] = useState("");
@@ -58,42 +58,44 @@ export default function Library({ initial }: { initial: Source[] }) {
     }
     select({ ...article, revision, used: [...new Set([...article.used, id])] });
   }
-  return <section className="materials">
-    <div className="row">
-      <h1>素材库</h1>
-      <button disabled={busy} onClick={() => open()}>{target ? "更换文章" : "选择文章"}</button>
-    </div>
-    {target && <p>当前文章　<a href={"/?view=recent&id=" + target.id}>{target.title || "未命名文章"}</a></p>}
-    <div className="tools">
-      <input type="search" aria-label="搜索素材" placeholder="搜索句子、书名或章节" value={query} onChange={e => search(e.target.value)}/>
-      <select aria-label="按书筛选" value={book} onChange={e => filter(e.target.value)}>
-        <option value="">全部书籍</option>
-        {[...new Set(rows.map(r => r.bookTitle))].map(name => <option key={name}>{name}</option>)}
-      </select>
-    </div>
-    {error && <p role="alert">{error}</p>}
-    {!results.length && <p>{rows.length ? "没有匹配的素材。" : "还没有收藏。在写作工作区打开草稿，从「同步划线」收藏句子。"}</p>}
-    {results.map(row => <article key={row.id}>
-      <SourceText item={row}/>
-      <div className="buttons">
-        <button disabled={busy} onClick={() => setInsight(row)}>{row.personalInsight ? "编辑个人理解" : "添加个人理解"}</button>
-        <button disabled={busy} onClick={() => run(async () => {
-          await unstar(row.id);
-          setRows(rows.filter(r => r.id !== row.id));
-          if (!rows.some(r => r.id !== row.id && r.bookTitle === book)) filter("");
-        })}>取消收藏</button>
-        <button disabled={busy || target?.used.includes(row.id)} onClick={() => target
-          ? run(() => insert(target, row.id)) : open(row)}>
-          {!target ? "选择文章插入" : target.used.includes(row.id) ? "已在本文" : "插入本文"}
-        </button>
+  return <section className="materials collection">
+    <History favorites={rows} busy={busy} saved={entries => {
+      const ids = new Set(entries.map(item => item.id));
+      setRows(prev => [...entries, ...prev.filter(item => !ids.has(item.id))]);
+      search("");
+      filter("");
+    }}>
+      {target && <div className="tools">当前文章　<a href={"/?view=drafts&id=" + target.id}>{target.title || "未命名文章"}</a>
+        <button disabled={busy} onClick={() => open()}>更换文章</button></div>}
+      <div className="tools">
+        <input type="search" aria-label="搜索素材" placeholder="搜索句子、书名或章节" value={query} onChange={e => search(e.target.value)}/>
+        <select aria-label="按书筛选" value={book} onChange={e => filter(e.target.value)}>
+          <option value="">全部书籍</option>
+          {[...new Set(rows.map(r => r.bookTitle))].map(name => <option key={name}>{name}</option>)}
+        </select>
       </div>
-    </article>)}
-    {insight && <Insight source={insight} close={() => setInsight(undefined)}
-      onSave={updated => setRows(rows.map(row => row.id === updated.id ? updated : row))}/>}
+      <small>显示 {results.length} 条</small>
+      {error && <p role="alert">{error}</p>}
+      {!results.length && <p>{rows.length ? "没有匹配的素材。" : "还没有收藏。打开「微信读书划线」，同步后勾选要添加的素材。"}</p>}
+      {results.map(row => <article key={row.id}>
+        <SourceText item={row}/>
+        <div className="entry-actions">
+          {row.excerpt && <button disabled={busy || target?.used.includes(row.id)} onClick={() => target
+            ? run(() => insert(target, row.id)) : open(row)}>
+            {!target ? "插入文章" : target.used.includes(row.id) ? "已在本文" : "插入本文"}
+          </button>}
+          <button disabled={busy} onClick={() => run(async () => {
+            await unstar(row.id);
+            setRows(rows.filter(r => r.id !== row.id));
+            if (!rows.some(r => r.id !== row.id && r.bookTitle === book)) filter("");
+          })}>取消收藏</button>
+        </div>
+      </article>)}
+    </History>
     <dialog ref={modal} aria-label="选择文章">
       <h2>选择文章</h2>
       {pending && <blockquote><SourceText item={pending}/></blockquote>}
-      <input type="search" aria-label="搜索文章标题" placeholder="搜索最近编辑的文章" value={title}
+      <input type="search" aria-label="搜索文章标题" placeholder="搜索编辑中的文章" value={title}
         onChange={e => { setTitle(e.target.value); setPage(0); pick(undefined); }}/>
       {!matches.length && <p>{options.length ? "未找到匹配的标题。" : "请先在编辑板点击「转为文章」。"}</p>}
       {matches.slice(page * pageSize, (page + 1) * pageSize).map(o =>

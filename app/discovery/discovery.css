@@ -1,4 +1,3 @@
-.discovery h1 { border: 0; margin: 14px 0 4px; padding: 0; }
 .discovery .buttons input { width: min(180px, 42vw); padding: 7px 10px; font-size: 14px; }
 .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 0 22px; margin-top: 24px; border-bottom: 1px solid var(--edge); }
 .filters button { padding: 12px 0; border: 0; border-radius: 0; color: var(--muted); }
@@ -39,11 +38,10 @@
   body:has(.discovery) aside { display: grid; grid-template-columns: 1fr auto; padding: 6px 10px 0; }
   body:has(.discovery) .brand { padding: 0; font-size: 17px; }
   body:has(.discovery) .new { margin: 0; min-height: 44px; }
-  body:has(.discovery) nav, body:has(.discovery) .recent { grid-column: 1 / -1; }
+  body:has(.discovery) nav { grid-column: 1 / -1; }
   body:has(.discovery) nav a { padding: 10px 7px; margin: 0; }
-  body:has(.discovery) .recent:not(:has(a)), main:has(.discovery) header:has(.ready) { display: none; }
+  main:has(.discovery) header:has(.ready) { display: none; }
   .content:has(.discovery) { padding: 8px 12px; }
-  .discovery h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .discovery .buttons { display: grid; grid-template-columns: auto minmax(0,1fr) 44px; width: 100%; margin: 0; gap: 5px; }
   .discovery .buttons input { width: 100%; min-width: 0; font-size: 16px; }
   .discovery button, .discovery input, .filters select { min-height: 44px; min-width: 44px; justify-content: center; }
@@ -60,3 +58,4 @@
   .discovery .notice { margin: 6px 0; }
   .discovery .buttons { margin-top: 4px; }
 }
+.discovery > .row > .buttons { margin-top: 0; }

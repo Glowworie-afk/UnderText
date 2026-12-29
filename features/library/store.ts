@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { JSONContent } from "@tiptap/core";
 import { z } from "zod";
 import { articles, materials, articleMaterials } from "../../lib/db/schema";
@@ -7,7 +7,9 @@ import { Transform } from "@tiptap/pm/transform";
 import { persist, schema, type DB, type Tx } from "../drafts/store";
 import { references } from "../drafts/document";
 
-const source = { highlightedAt: materials.highlightedAt, personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
+export const highlightKey = (key: string) => createHash("sha256").update(key).digest("hex");
+
+const source = { highlightId: materials.highlightId, highlightedAt: materials.highlightedAt, personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
 export function favorites(db: DB) {
   return db.select(source).from(materials).where(eq(materials.isFavorite, true))
     .orderBy(desc(materials.createdAt), desc(materials.id));
@@ -90,6 +92,7 @@ export function appendFavorite(db: DB, target: Destination, id: number) {
 
 const selectionSchema = z.object({
   bookTitle: z.string().trim().min(1).max(300), chapter: z.string().trim().max(300),
+  excerpt: z.string().refine(value => !!value.trim()).optional(),
   key: z.string().min(1).max(2048), highlightedAt: z.int().nonnegative(),
 }).strict();
 export type Selection = z.infer<typeof selectionSchema>[];
@@ -109,12 +112,16 @@ export async function applyHighlights(db: DB, selection: Selection | number, tar
       entries.push(entry);
     }
     for (const { key, ...choice } of chosen) {
-      const highlightId = createHash("sha256").update(key).digest("hex");
+      const highlightId = highlightKey(key);
       const [entry] = await tx.insert(materials).values({
         ...choice, bookId: "weread-local", highlightId, createdAt: Math.floor(Date.now() / 1000), isFavorite: !target,
       }).onConflictDoUpdate({
         target: [materials.bookId, materials.highlightId],
-        set: { bookTitle: choice.bookTitle, chapter: choice.chapter, isFavorite: target ? undefined : true },
+        set: {
+          bookTitle: choice.bookTitle, chapter: choice.chapter, isFavorite: target ? undefined : true,
+          excerpt: choice.excerpt === undefined ? undefined :
+            sql`CASE WHEN trim(coalesce(${materials.excerpt}, '')) = '' THEN excluded.excerpt ELSE ${materials.excerpt} END`,
+        },
       }).returning(source);
       entries.push(entry);
     }
@@ -125,11 +132,4 @@ export async function applyHighlights(db: DB, selection: Selection | number, tar
     if (revision === null) throw Error("Stale revision");
     return { entries, doc, revision };
   });
-}
-
-export async function saveInsight(db: DB, id: number, previous: string, value: string) {
-  const personalInsight = z.string().trim().max(3000).parse(value);
-  return db.update(materials).set({ personalInsight }).where(and(
-    eq(materials.id, z.int().positive().parse(id)), eq(materials.personalInsight, z.string().parse(previous)),
-  )).returning(source).get();
 }

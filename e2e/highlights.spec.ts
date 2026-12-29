@@ -21,3 +21,14 @@ test("shows only WeRead sync and reports offline status", async ({ page }) => {
   await page.reload();
   await expect(editor).toHaveText("离线仍可保存");
 });
+
+test("offers all-time sync in the library and reports offline errors", async ({ page }) => {
+  await page.goto("/?view=library");
+  await expect(page.locator("h1")).toHaveCount(0);
+  await page.getByRole("button", { name: /微信读书划线/ }).click();
+  await page.getByRole("button", { name: "同步全部划线" }).click();
+  await expect(page.getByText(/已启用离线模式/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /添加到素材库/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /我的素材/ }).click();
+  await expect(page.getByLabel("搜索素材")).toBeVisible();
+});

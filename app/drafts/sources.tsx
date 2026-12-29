@@ -19,7 +19,7 @@ export default function Sources({ insert, sync }: { sync: () => void; insert: (i
   const matches = rows.filter(r => [r.bookTitle, r.chapter, r.personalInsight, r.excerpt].join(" ")
     .toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="materials">
-    <input type="search" aria-label="搜索收藏" placeholder="搜索书名、章节或个人理解" value={query}
+    <input type="search" aria-label="搜索收藏" placeholder="搜索原文、书名或章节" value={query}
       onChange={e => { setQuery(e.target.value); if (rows.length) setMessage(""); }}/>
     <small aria-live="polite">{message || (!matches.length && "没有匹配的收藏")}</small>
     {empty && <div><button onClick={sync}>去同步划线</button></div>}
