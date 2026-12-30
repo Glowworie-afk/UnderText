@@ -14,6 +14,7 @@ const cache = z.strictObject({
 });
 export type Cache = z.infer<typeof cache>;
 export const requestSchema = z.discriminatedUnion("task", [
+  z.strictObject({ task: z.literal("fields"), topic: field.max(300) }),
   z.strictObject({ task: z.literal("P01"), topic: field.max(300), background: z.string().max(2400).default(""),
     directions: z.array(field.max(50)).max(10).optional(), previous: z.array(field.max(200)).max(5).optional() }),
   focus.extend({ task: z.literal("P02") }),
@@ -24,7 +25,7 @@ type Input = z.infer<typeof requestSchema>;
 type Book = z.infer<typeof candidate>;
 type Pick = { title: string; paths: string[][] };
 const unique = <T>(items: T[]) => [...new Set(items)];
-function invalid(stage: string): never { throw new ModelError(stage + "没有可核对的标识，请重试或手动搜书。"); }
+function invalid(stage: string): never { throw new ModelError(stage + "没有可核对的标识，请重试。"); }
 
 export function paths(rows: Awaited<ReturnType<typeof chapters>>) {
   const stack: typeof rows = [];
@@ -60,6 +61,10 @@ async function select(generate: Generate, query: z.infer<typeof focus> & { keywo
 }
 
 export async function research(input: Input, generate: Generate, signal: AbortSignal) {
+  if (input.task === "fields") {
+    const { fields } = await ask(generate, "fields", { topic: input.topic });
+    return { fields: unique(fields) };
+  }
   if (input.task === "P01") {
     const { topic, task, ...context } = input;
     let { questions } = await ask(generate, task, { topic, ...context });

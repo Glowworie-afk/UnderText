@@ -61,7 +61,7 @@ it("does not send requests without credentials and allows retry after timeout", 
   expect((await searchBooks("测试")).books).toEqual([]);
 });
 
-it("permits manual search without a model and reports expired authorization", async () => {
+it("reports expired authorization and retries the WeRead book lookup", async () => {
   vi.stubEnv("OLLAMA_MODEL", "");
   fetcher.mockResolvedValueOnce(new Response(null, { status: 401 }));
   await expect(searchBooks("测试")).rejects.toThrow("授权");

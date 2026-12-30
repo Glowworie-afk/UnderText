@@ -50,7 +50,7 @@ Set the variables you need in an ignored `.env.local` file and restart the serve
 
 | Variable | Behavior |
 | --- | --- |
-| `WEREAD_API_KEY` | Enables WeRead book search, chapter lookup and highlight sync. Manual search works without Ollama. |
+| `WEREAD_API_KEY` | Enables WeRead book search, chapter lookup and highlight sync. Highlight sync works without Ollama. |
 | `OLLAMA_MODEL` | Selects an installed local model at `127.0.0.1:11434`. There is no paid fallback. Chapter recommendations also require WeRead. |
 | `UNDERTEXT_NEWS_DISABLED=1` | Skips background news searches while keeping feeds and WeRead available. |
 | `UNDERTEXT_OFFLINE=1` | Skips external feeds, news and WeRead. Local editing remains available. |
@@ -65,7 +65,7 @@ Set the variables you need in an ignored `.env.local` file and restart the serve
 On first use, UnderText creates `data/undertext.sqlite` and applies migrations. Back up before upgrades. For startup errors, check permissions and migration files. Never delete your database to fix startup.
 
 - Retry failed saves in the open tab. On conflict, copy unsaved text and title changes before reloading.
-- Reloading clears temporary background notes and recommendations.
+- Use **Add to manuscript** to keep a question. Reloading clears previews, temporary background notes and recommendations.
 - Restored excerpts also appear in archived articles that cite them.
 
 ## Verification

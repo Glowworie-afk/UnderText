@@ -4,13 +4,12 @@ import "./studio.css";
 import Sources from "./sources";
 import Link from "next/link";
 import { Editor, type JSONContent } from "@tiptap/core";
-import { BookOpen, Scan, X, Library, Bold, Italic, List, Trash2, Undo2 } from "lucide-react";
+import { BookOpen, Scan, X, Bold, Italic, List, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { discard, save, transition } from "./actions";
-import Panel, { type Suggestion } from "../research/panel";
+import Panel from "../research/panel";
 import type { Background } from "../../features/research/background";
 import type { Batch } from "../../features/research/recommend";
-import Books from "../library/books";
 import type { Selection } from "../../features/library/store";
 import Highlights from "../library/highlights";
 import { apply as applyHighlights } from "../library/actions";
@@ -24,10 +23,11 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
   const [generatedFor, setGeneratedFor] = useState("");
   const [selections, setSelections] = useState(() => new Map<string, string[]>());
   const [revision, setRevision] = useState(0);
-  const manual = useRef<HTMLDetailsElement>(null);
-  const [ideas, setIdeas] = useState<Suggestion[]>([]);
+  const [ideas, setIdeas] = useState<Question[]>([]);
+  const [customIds, setCustomIds] = useState(() => new Set<string>());
   const [context, setContext] = useState<Background>();
-  const [showBackground, setShowBackground] = useState(false);
+  const [topic, setTopic] = useState(draft.title);
+  const [suggestions, setSuggestions] = useState<{ topic: string; fields: string[] }>();
   const [background, setBackground] = useState("");
   const [batches, setBatches] = useState(() => new Map<string, Batch>());
   const [tab, setTab] = useState("研究取材");
@@ -52,10 +52,29 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
   const [invalid, setInvalid] = useState(false);
   const version = useRef<Version>({ status: draft.status, id: draft.id, topicId: draft.topicId, revision: draft.revision });
   const flush = useRef<() => Promise<boolean>>(async () => true);
+  const [expanded, setExpanded] = useState<string>();
   const current = items.find(q => q.id === active) ?? items[0];
+  // Previewing a suggestion must not redirect citations or mutate the document.
+  const options = [
+    ...items.filter(item => !ideas.some(q => q.id === item.id)),
+    ...ideas.map(q => items.find(item => item.id === q.id) ?? q),
+  ];
+  const preview = expanded === undefined ? current : options.find(q => q.id === expanded);
+
+  function selectQuestion(id: string) {
+    setExpanded(id);
+    if (items.some(q => q.id === id)) {
+      setLocated(false);
+      setActive(id);
+    }
+  }
 
   useEffect(() => {
     function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && dialog.current?.open) {
+        dialog.current.close();
+        return;
+      }
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       if (focus) setFocus(false);
       else setOpen(false);
@@ -195,11 +214,11 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     setEditing(q);
     dialog.current?.querySelector("form")?.reset();
     setInvalid(false);
-    dialog.current?.showModal();
+    dialog.current?.show();
   }
 
   function removeQuestion(q: Question) {
-    if (q.id) {
+    if (items.some(item => item.id === q.id)) {
       if (!window.confirm(`删除「${q.title}」？编辑板中的问题标题会移除，正文和划线会保留。`)) return;
       const instance = editor.current!;
       instance.state.doc.descendants((node, pos) => {
@@ -207,10 +226,15 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
           instance.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
       });
     }
-    setIdeas(ideas.filter(item => item.question !== q.title));
+    setIdeas(prev => prev.filter(item => item.id !== q.id));
+    if (preview?.id === q.id) setExpanded("");
   }
 
   function updateQuestion(q: Question) {
+    if (!items.some(item => item.id === q.id)) {
+      setIdeas(prev => prev.map(item => item.id === q.id ? q : item));
+      return;
+    }
     const instance = editor.current!;
     const tr = instance.state.tr;
     instance.state.doc.descendants((node, pos) => {
@@ -237,7 +261,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
     });
     if (!result.success) return setInvalid(true);
     const q = result.data;
-    if (items.some(item => item.id !== q.id && item.title === q.title)) return setInvalid(true);
+    if (options.some(item => item.id !== q.id && item.title === q.title)) return setInvalid(true);
     if (editing?.id) {
       setSelections(prev => {
         const next = new Map(prev);
@@ -246,8 +270,11 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
       });
       setRevision(r => r + 1);
       updateQuestion(q);
-      setActive(q.id);
-    } else addQuestion(q);
+    } else {
+      setCustomIds(prev => new Set(prev).add(q.id));
+      setIdeas(prev => [...prev, q]);
+    }
+    selectQuestion(q.id);
     dialog.current?.close();
   }
 
@@ -306,7 +333,7 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
           <small className="stage">UnderText　 /　 {isEditing ? "写作中" : "归档"}</small>
           <input aria-label="文章标题" placeholder="未命名文章" maxLength={150}
             disabled={locked} className="article-title" ref={title} defaultValue={draft.title}
-            onChange={() => schedule.current()}/>
+            onChange={e => { setTopic(e.target.value); schedule.current(); }}/>
           <div className="row toolbar">
             <button aria-label="加粗" onClick={() => editor.current?.chain().focus().toggleBold().run()}><Bold size={16}/></button>
             <button aria-label="斜体" onClick={() => editor.current?.chain().focus().toggleItalic().run()}><Italic size={16}/></button>
@@ -317,50 +344,60 @@ export default function DraftEditor({ draft, startResearch }: { draft: Draft; st
           <div className="sheet" ref={mount}/>
         </div>
       </div>
-      {isEditing && <div className="resources" hidden={!open || focus} role="region" aria-label="研究资料">
-        <div className="row"><Library size={19}/><h2>研究资料</h2>
-          <button aria-label="关闭资料" onClick={() => setOpen(false)}><X size={18}/></button></div>
+      {isEditing && <div className={tab === "研究取材" ? "resources researching" : "resources"} hidden={!open || focus} role="region" aria-label="研究资料">
         <div className="tools writing-tabs">
           {["研究取材", "同步划线", "素材库"].map(name => <button key={name} aria-pressed={tab === name}
             onClick={() => { if (name === "研究取材") setStarted(true); setTab(name); }}>{name}</button>)}
+          <button className="close-panel" aria-label="关闭资料" onClick={() => setOpen(false)}><X size={17}/></button>
         </div>
         <fieldset disabled={locked}>
-          <div hidden={tab !== "研究取材"}>
-            <button className="background-toggle" aria-expanded={showBackground} onClick={() => setShowBackground(!showBackground)}>选题背景 {showBackground ? "⌃" : "⌄"}</button>
-            {started && <Panel key={(current?.id || "topic") + revision}
-              selected={current && selections.get(current.id)}
-              remember={words => { if (current) setSelections(prev => new Map(prev).set(current.id, words)); }}
+          <div className="research-host" hidden={tab !== "研究取材"}>
+            {started && <Panel key={(preview?.id || "topic") + revision}
+              selected={preview && selections.get(preview.id)}
+              remember={words => { if (preview) setSelections(prev => new Map(prev).set(preview.id, words)); }}
               fields={fields} setFields={setFields} generatedFor={generatedFor} setGeneratedFor={setGeneratedFor}
-              openBooks={() => {
-                if (manual.current) {
-                  manual.current.open = true;
-                  manual.current.querySelector("input")?.focus();
-                }
-              }} topic={draft.title} topicId={draft.topicId} context={context} setContext={setContext}
-              showBackground={showBackground} select={id => { setLocated(false); setActive(id); }} remove={removeQuestion} edit={edit} current={current} questions={items} batches={batches}
+              topic={topic.trim() || draft.title} topicId={draft.topicId} context={context} setContext={setContext}
+              suggestions={suggestions} setSuggestions={setSuggestions} select={selectQuestion} edit={edit}
+              current={preview} options={options} questions={items} batches={batches}
               saveBatch={(key, batch) => setBatches(prev => new Map(prev).set(key, batch))}
-              ideas={ideas} setIdeas={setIdeas} background={background} setBackground={setBackground}
-              propose={item => addQuestion({ id: crypto.randomUUID(), title: item.question, direction: item.direction, keywords: [] })} confirm={updateQuestion}/>}
-            <details ref={manual}><summary>手动搜索书籍</summary><Books key={current?.id || "manual"} keywords={current?.keywords || []}/></details>
+              ideas={ideas.filter(q => !customIds.has(q.id))} setIdeas={next => setIdeas(prev => {
+                const own = prev.filter(q => customIds.has(q.id));
+                return [...own, ...next.filter(q => !own.some(item => item.title === q.title))];
+              })} background={background} setBackground={setBackground}
+              propose={addQuestion} confirm={updateQuestion}/>}
           </div>
           {tab !== "研究取材" && <p className="target">插入位置 · {located ? "正文光标处" : current?.title || "文末"}</p>}
           <div hidden={tab !== "同步划线"}><Highlights used={used} submit={submitHighlights}/></div>
           {tab === "素材库" && <Sources sync={() => setTab("同步划线")} insert={submitHighlights}/>}
         </fieldset>
+        <dialog ref={dialog} className="question-form" aria-label="研究问题">
+          <form className="research settings" key={JSON.stringify(editing)}
+            onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>
+            <div className="question-head">
+              <h2>{editing ? "编辑问题与词库" : "自拟研究问题"}</h2>
+              <button className="quiet" type="button" onClick={() => dialog.current?.close()}>关闭</button>
+            </div>
+            <div className="research-scroll">
+              <div className="topic-preview"><small>当前选题</small>{topic.trim() || draft.title}</div>
+              <label>研究问题<textarea name="title" required rows={3} maxLength={200}
+                defaultValue={editing?.title} placeholder="写下想弄明白的问题"/></label>
+              {!editing && <p>先放在侧栏试搜，确认后可加入正文。</p>}
+              <label>研究方向<input name="direction" maxLength={50} defaultValue={editing?.direction}
+                placeholder="例如，心理学"/></label>
+              <p>查找章节需要研究方向，可以稍后补充。</p>
+              <label>检索词<input name="keywords" defaultValue={editing?.keywords.join("、")} placeholder="用顿号或逗号分隔"/></label>
+              <p>最多保存 30 个词，重新打开时默认选前 5 个。</p>
+              {invalid && <p role="alert">请填写不重复的问题，检索词最多 30 个，每个不超过 80 字。</p>}
+              {editing && <button type="button" aria-label={"删除 " + editing.title}
+                onClick={() => { dialog.current?.close(); removeQuestion(editing); }}><Trash2 size={14}/>移除问题</button>}
+            </div>
+            <div className="question-foot">
+              <button type="button" onClick={() => dialog.current?.close()}>取消</button>
+              <button className="primary">{editing ? "确认" : "添加到侧栏"}</button>
+            </div>
+          </form>
+        </dialog>
       </div>}
     </div>
-    <dialog ref={dialog} aria-label="研究问题">
-      <form key={JSON.stringify(editing)} onSubmit={e => { e.preventDefault(); apply(new FormData(e.currentTarget)); }}>
-        <h2>{editing?.id ? "修改问题" : "添加问题"}</h2>
-        <label>研究问题<input name="title" required maxLength={200} defaultValue={editing?.title} placeholder="你想弄清楚什么？"/></label>
-        <label>研究方向<input name="direction" maxLength={50} defaultValue={editing?.direction} placeholder="例如，心理学"/></label>
-        <small>自动推荐需要研究方向。可先留空，之后补填或直接手动搜书。</small>
-        <label>检索词<input name="keywords" defaultValue={editing?.keywords.join("、")} placeholder="用顿号或逗号分隔"/></label>
-        <small>最多保存 30 个词。每次打开默认选前 5 个，可换用备选词。</small>
-        {invalid && <p role="alert">请填写不重复的问题，检索词最多 30 个，每个不超过 80 字。</p>}
-        <div className="buttons"><button type="button" onClick={() => dialog.current?.close()}>取消</button>
-          <button className="primary">确认</button></div>
-      </form>
-    </dialog>
   </div>;
 }

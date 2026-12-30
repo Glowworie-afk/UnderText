@@ -12,6 +12,7 @@ const chapterOutput = (bookId: z.ZodType<string>, uid: z.ZodType<string>) =>
   })).max(1) });
 
 const outputs = {
+  fields: z.strictObject({ fields: z.array(text.max(50)).max(6) }),
   P01: z.strictObject({ questions: z.array(z.strictObject({
     question: text.max(200), direction: text.max(50),
   })).max(5) }),
@@ -35,7 +36,7 @@ function outputSchema(task: keyof typeof outputs, input: unknown) {
   return outputs[task];
 }
 
-const stages = { P01: "生成问题", P02: "生成检索词", P03: "筛选书籍", P04: "筛选章节" };
+const stages = { fields: "推荐领域", P01: "生成问题", P02: "生成检索词", P03: "筛选书籍", P04: "筛选章节" };
 export class ModelError extends Error {}
 export type Generate = (task: keyof typeof prompts, input: unknown) => Promise<unknown>;
 
@@ -53,7 +54,7 @@ const provider = createOpenAICompatible({
 
 export async function localModel(signal: AbortSignal): Promise<Generate> {
   const name = process.env.OLLAMA_MODEL?.trim();
-  if (!name || /cloud/i.test(name)) throw new ModelError("未配置本地模型。请设置 OLLAMA_MODEL，或继续手动搜书。");
+  if (!name || /cloud/i.test(name)) throw new ModelError("未配置本地模型。请设置 OLLAMA_MODEL，或继续写作。");
   const temperature = Number(process.env.OLLAMA_TEMPERATURE ?? 0.3);
   if (!(temperature >= 0 && temperature <= 2)) throw new ModelError("OLLAMA_TEMPERATURE 应在 0 到 2 之间。");
   try {
@@ -65,7 +66,7 @@ export async function localModel(signal: AbortSignal): Promise<Generate> {
     const info = await response.json();
     if (info.remote_model || info.remote_host || !info.details) throw Error();
   } catch {
-    throw new ModelError("无法确认本机 Ollama 模型可用，请检查服务和模型名，或手动搜书。");
+    throw new ModelError("无法确认本机 Ollama 模型可用，请检查服务和模型名。");
   }
   return async (task, input) => {
     try {
@@ -83,7 +84,7 @@ export async function localModel(signal: AbortSignal): Promise<Generate> {
       });
       return JSON.parse(result.text);
     } catch {
-      throw new ModelError(`${stages[task]}时本地模型未完成或未返回有效 JSON，请重试或手动搜书。`);
+      throw new ModelError(`${stages[task]}时本地模型未完成或未返回有效 JSON，请重试。`);
     }
   };
 }
