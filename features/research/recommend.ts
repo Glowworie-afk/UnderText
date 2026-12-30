@@ -12,7 +12,7 @@ const cache = z.strictObject({
   pool: z.array(candidate).max(300), ranked: z.array(candidate).max(6),
   seen: z.array(field.max(150)).max(maxSeen), cursors: z.array(z.int().nonnegative().nullable()).max(5),
 });
-export type Cache = z.infer<typeof cache>;
+type Cache = z.infer<typeof cache>;
 export const requestSchema = z.discriminatedUnion("task", [
   z.strictObject({ task: z.literal("fields"), topic: field.max(300) }),
   z.strictObject({ task: z.literal("P01"), topic: field.max(300), background: z.string().max(2400).default(""),

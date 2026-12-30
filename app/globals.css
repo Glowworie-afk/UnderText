@@ -61,10 +61,7 @@ small, .draft a { color: var(--muted); font-size: 14px; }
 .row .buttons { margin: 0; }
 .article-title { border: 0; font-weight: 700; font-size: clamp(22px, 3vw, 34px); margin: 26px 0; padding: 8px 0; }
 .article-title:focus { outline: none; box-shadow: 0 1px #b7b7af; }
-.tabs, .record { display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--edge); }
-.tabs a { padding: 10px 0; color: var(--muted); text-decoration: none; }
-.tabs a[aria-current] { color: #222; border-bottom: 3px solid; font-weight: 600; }
-.tabs small { margin-left: auto; }
+.record { display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--edge); }
 .record .draft-link { flex: 1; min-width: 0; border: none; flex-wrap: wrap; }
 @media (max-width: 720px) {
   .record { gap: 4px; }
@@ -86,7 +83,6 @@ small, .draft a { color: var(--muted); font-size: 14px; }
 .research { border-bottom: 1px solid var(--edge); padding-bottom: 22px; margin-bottom: 24px; }
 .research .row { margin: 14px 0 8px; }
 .research .tools { margin-top: 12px; }
-.topic-title h1 { flex: 1 1 65%; border: 0; padding: 0; margin-bottom: 0; }
 .writing-tabs { margin: 24px 0; gap: 20px; border-bottom: 1px solid var(--edge); }
 .writing-tabs button { background: transparent; border: none; border-radius: 0; padding: 10px 4px; font-size: 16px; }
 .writing-tabs button[aria-pressed=true] { color: #254d36; border-bottom: 3px solid; font-weight: 600; }

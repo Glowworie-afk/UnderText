@@ -84,7 +84,7 @@ The detailed project documents are in Chinese.
 
 | Read about | Documents |
 | --- | --- |
-| Product and interaction design | [Requirements](docs/PRD.md) · [UI and prototypes](docs/UI_DESIGN.md) |
+| Product and interaction design | [Requirements](docs/PRD.md) · [UI design](docs/UI_DESIGN.md) |
 | AI research | [Prompt design and validation](docs/PROMPT_DESIGN.md) |
 | Implementation | [Architecture and directory guide](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) |
 | Delivery | [Roadmap](docs/ROADMAP.md) · [Acceptance records](docs/UAT.md) · [Changelog](CHANGELOG.md) |

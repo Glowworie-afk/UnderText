@@ -85,7 +85,7 @@ npm run test:e2e
 
 | 主题 | 文档 |
 | --- | --- |
-| 产品与交互设计 | [产品需求](docs/PRD.md) · [界面设计与原型](docs/UI_DESIGN.md) |
+| 产品与交互设计 | [产品需求](docs/PRD.md) · [界面与交互](docs/UI_DESIGN.md) |
 | AI 辅助研究 | [提示词设计与校验](docs/PROMPT_DESIGN.md) |
 | 技术实现 | [技术架构与目录导览](docs/ARCHITECTURE.md) · [数据模型](docs/DATA_MODEL.md) |
 | 开发与交付 | [路线图](docs/ROADMAP.md) · [验收记录](docs/UAT.md) · [更新日志](CHANGELOG.md) |
