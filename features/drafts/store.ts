@@ -28,6 +28,7 @@ export async function createOrResume(db: DB, input: string | number) {
     }
     await tx.insert(articles).values({
       // SQLite can reuse a deleted row ID while a stale editor still has revision zero.
+      topicSnapshot: JSON.stringify({ title: topic.title, source: topic.source, url: topic.url }),
       id: randomInt(1, 2 ** 48), topicId: topic.id, title: topic.title.slice(0, 150), createdAt: time, updatedAt: time,
     }).onConflictDoNothing({ target: articles.topicId });
     const [row] = await tx.select({ id: articles.id, status: articles.status })
@@ -37,7 +38,7 @@ export async function createOrResume(db: DB, input: string | number) {
 }
 
 const version = z.object({
-  status: z.enum(["draft", "editing", "archived", "published"]),
+  status: z.enum(["editing", "archived"]),
   id: z.int().positive(), topicId: z.int().positive(), revision: z.int().nonnegative(),
 });
 export type Version = z.infer<typeof version>;
@@ -79,26 +80,15 @@ export async function persist(db: Tx, input: Version, content: JSONContent, titl
 }
 
 export async function removeDraft(db: DB, input: Version) {
-  if (input.status !== "draft") return false;
+  if (input.status !== "editing") return false;
   const removed = await db.delete(articles).where(currentRow(input)).returning({ id: articles.id });
   return removed.length === 1;
 }
 
-// A single conditional UPDATE keeps the snapshot and transition atomic.
 export async function advance(db: DB, input: Version) {
-  const row = version.parse(input);
-  const changes = {
-    draft: {
-      status: "editing",
-      topicSnapshot: sql`(SELECT json_object('title', title, 'source', source, 'url', url)
-        FROM topics WHERE id = ${row.topicId})`,
-    },
-    editing: { status: "archived" },
-    archived: { status: "published", publishedAt: now() },
-    published: { status: "archived", publishedAt: null, publishedUrl: null },
-  } as const;
+  if (input.status !== "editing") return null;
   const [updated] = await db.update(articles).set({
-    ...changes[row.status], updatedAt: now(), revision: sql`${articles.revision} + 1`,
-  }).where(currentRow(row)).returning({ status: articles.status });
+    status: "archived", updatedAt: now(), revision: sql`${articles.revision} + 1`,
+  }).where(currentRow(input)).returning({ status: articles.status });
   return updated?.status ?? null;
 }

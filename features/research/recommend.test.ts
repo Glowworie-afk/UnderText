@@ -123,3 +123,22 @@ test("keeps only verified matches from mixed recommendations", async () => {
     { selections: [{ bookId: "1", chapterUids: ["explanation", "3"] }] }, signal) as Batch;
   expect(batch.results).toEqual([{ title: "书1", paths: [["上篇", "第一章", "社群"]] }]);
 });
+
+test("keeps custom fields on retry and excludes previous suggestions", async () => {
+  const context = { directions: ["哲学", "历史学"], previous: [focus.question] };
+  const input = requestSchema.parse({ ...queryWithTopic(), ...context });
+  const fresh = { direction: "历史学", question: "社群的组织方式如何演变？" };
+  const generate = vi.fn().mockResolvedValueOnce({ questions: [] }).mockResolvedValue({ questions: [focus, fresh] });
+  expect(await research(input, generate, signal)).toEqual({ questions: [fresh] });
+  for (const call of generate.mock.calls) expect(call[1]).toMatchObject(context);
+  expect(requestSchema.safeParse({ ...input, directions: [" "] }).success).toBe(false);
+});
+
+test("recommends fields from the title alone and rejects invalid model output", async () => {
+  const input = { task: "fields" as const, topic: "图书馆与注意力" };
+  const generate = vi.fn().mockResolvedValue({ fields: ["心理学", "环境设计", "心理学"] });
+  expect(await research(input, generate, signal)).toEqual({ fields: ["心理学", "环境设计"] });
+  expect(generate).toHaveBeenCalledWith("fields", { topic: input.topic });
+  expect(requestSchema.safeParse({ ...input, background: "隐私" }).success).toBe(false);
+  await expect(research(input, async () => ({ fields: [" "] }), signal)).rejects.toThrow(ModelError);
+});

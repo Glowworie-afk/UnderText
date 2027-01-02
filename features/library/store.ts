@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { JSONContent } from "@tiptap/core";
 import { z } from "zod";
 import { articles, materials, articleMaterials } from "../../lib/db/schema";
@@ -7,7 +7,9 @@ import { Transform } from "@tiptap/pm/transform";
 import { persist, schema, type DB, type Tx } from "../drafts/store";
 import { references } from "../drafts/document";
 
-const source = { highlightedAt: materials.highlightedAt, personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
+export const highlightKey = (key: string) => createHash("sha256").update(key).digest("hex");
+
+const source = { highlightId: materials.highlightId, highlightedAt: materials.highlightedAt, personalInsight: materials.personalInsight, id: materials.id, bookTitle: materials.bookTitle, chapter: materials.chapter, excerpt: materials.excerpt };
 export function favorites(db: DB) {
   return db.select(source).from(materials).where(eq(materials.isFavorite, true))
     .orderBy(desc(materials.createdAt), desc(materials.id));
@@ -35,9 +37,9 @@ export type Target = Awaited<ReturnType<typeof targets>>[number];
 const key = z.object({ id: z.int().positive(), revision: z.int().nonnegative() });
 export type Destination = z.infer<typeof key>;
 
-async function manuscript(tx: Tx, target: Destination, status: "editing" | "draft") {
+async function manuscript(tx: Tx, target: Destination) {
   const { id, revision } = key.parse(target);
-  return tx.select().from(articles).where(and(eq(articles.id, id), eq(articles.status, status),
+  return tx.select().from(articles).where(and(eq(articles.id, id), eq(articles.status, "editing"),
     eq(articles.revision, revision))).get();
 }
 
@@ -78,7 +80,7 @@ function insert(doc: JSONContent, ids: number[], section?: string, caret?: numbe
 
 export function appendFavorite(db: DB, target: Destination, id: number) {
   return db.transaction(async tx => {
-    const row = await manuscript(tx, target, "editing");
+    const row = await manuscript(tx, target);
     if (!row) return null;
     const found = await tx.select({ id: materials.id }).from(materials)
       .where(and(eq(materials.id, z.int().positive().parse(id)), eq(materials.isFavorite, true))).get();
@@ -90,6 +92,7 @@ export function appendFavorite(db: DB, target: Destination, id: number) {
 
 const selectionSchema = z.object({
   bookTitle: z.string().trim().min(1).max(300), chapter: z.string().trim().max(300),
+  excerpt: z.string().refine(value => !!value.trim()).optional(),
   key: z.string().min(1).max(2048), highlightedAt: z.int().nonnegative(),
 }).strict();
 export type Selection = z.infer<typeof selectionSchema>[];
@@ -99,7 +102,7 @@ export type InsertTarget = Destination & { section: string; caret?: number; stat
 export async function applyHighlights(db: DB, selection: Selection | number, target?: InsertTarget) {
   const chosen = typeof selection === "number" ? [] : z.array(selectionSchema).min(1).max(50).parse(selection);
   return db.transaction(async tx => {
-    const row = target && await manuscript(tx, target, target.status === "editing" ? "editing" : "draft");
+    const row = target && await manuscript(tx, target);
     if (target && !row) return null;
     const entries = [];
     if (typeof selection === "number") {
@@ -109,12 +112,16 @@ export async function applyHighlights(db: DB, selection: Selection | number, tar
       entries.push(entry);
     }
     for (const { key, ...choice } of chosen) {
-      const highlightId = createHash("sha256").update(key).digest("hex");
+      const highlightId = highlightKey(key);
       const [entry] = await tx.insert(materials).values({
         ...choice, bookId: "weread-local", highlightId, createdAt: Math.floor(Date.now() / 1000), isFavorite: !target,
       }).onConflictDoUpdate({
         target: [materials.bookId, materials.highlightId],
-        set: { bookTitle: choice.bookTitle, chapter: choice.chapter, isFavorite: target ? undefined : true },
+        set: {
+          bookTitle: choice.bookTitle, chapter: choice.chapter, isFavorite: target ? undefined : true,
+          excerpt: choice.excerpt === undefined ? undefined :
+            sql`CASE WHEN trim(coalesce(${materials.excerpt}, '')) = '' THEN excluded.excerpt ELSE ${materials.excerpt} END`,
+        },
       }).returning(source);
       entries.push(entry);
     }
@@ -125,11 +132,4 @@ export async function applyHighlights(db: DB, selection: Selection | number, tar
     if (revision === null) throw Error("Stale revision");
     return { entries, doc, revision };
   });
-}
-
-export async function saveInsight(db: DB, id: number, previous: string, value: string) {
-  const personalInsight = z.string().trim().max(3000).parse(value);
-  return db.update(materials).set({ personalInsight }).where(and(
-    eq(materials.id, z.int().positive().parse(id)), eq(materials.personalInsight, z.string().parse(previous)),
-  )).returning(source).get();
 }

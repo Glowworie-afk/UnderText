@@ -7,7 +7,7 @@ import { openDatabase } from "../../lib/db";
 import { articles, materials, articleMaterials } from "../../lib/db/schema";
 import { advance, createOrResume, writeDocument, type DB } from "../drafts/store";
 import { references } from "../drafts/document";
-import { saveInsight, applyHighlights, appendFavorite, favorites, targets, citations } from "./store";
+import { applyHighlights, appendFavorite, favorites, targets, citations } from "./store";
 
 let db: DB;
 let folder: string;
@@ -61,13 +61,11 @@ it("links once across sections and unlinks only after the last citation is remov
 
 it("writes only B, preserves source when unstarred and rejects stale or archived targets", async () => {
   const a = await manuscript("A"), b = await manuscript("B");
-  await advance(db, a);
-  await advance(db, b);
   await applyHighlights(db, notes);
   const [one, two] = await favorites(db);
   const target = (await targets(db)).find(t => t.id === b.id)!;
   const revision = await appendFavorite(db, target, one.id);
-  expect(revision).toBe(2);
+  expect(revision).toBe(1);
   expect(await appendFavorite(db, target, two.id)).toBeNull();
   const latest = await read(b.id);
   expect(await appendFavorite(db, latest, one.id)).toBe(revision);
@@ -95,24 +93,23 @@ it("keeps separate marks from one chapter and preserves later insights across sy
   await applyHighlights(db, [note, { ...note, key: "different" }]);
   const [first] = await citations(db, draft.id);
   expect(first.personalInsight).toBe("");
-  expect(await saveInsight(db, first.id, "", "我的想法")).toMatchObject({ personalInsight: "我的想法" });
-  expect(await saveInsight(db, first.id, "", "过期编辑")).toBeUndefined();
-  await applyHighlights(db, [note]);
+  await db.update(materials).set({ personalInsight: "我的想法" }).where(eq(materials.id, first.id));
+  await applyHighlights(db, [{ ...note, excerpt: "原句" }]);
+  await applyHighlights(db, [{ ...note, excerpt: "不能覆盖旧句" }]);
   expect(await favorites(db)).toHaveLength(2);
-  expect(await citations(db, draft.id)).toMatchObject([{ personalInsight: "我的想法", excerpt: null }]);
+  expect(await citations(db, draft.id)).toMatchObject([{ id: first.id, personalInsight: "我的想法", excerpt: "原句" }]);
+  expect((await favorites(db)).find(item => item.id !== first.id)?.excerpt).toBeNull();
   const stored = await db.select().from(materials);
   expect(stored[0].highlightId).not.toBe(note.key);
-  await expect(applyHighlights(db, [{ ...note, excerpt: "不应保存" } as typeof note])).rejects.toThrow();
+  await expect(applyHighlights(db, [{ ...note, excerpt: "  " } as typeof note])).rejects.toThrow();
 });
 
 it("restores the same manuscript and source after archiving and reopening the database", async () => {
   const draft = await manuscript("雨天的图书馆");
   await applyHighlights(db, [notes[0]], { ...draft, section: "" });
   const [source] = await citations(db, draft.id);
-  await saveInsight(db, source.id, "", "试写笔记");
-  for (const status of ["editing", "archived", "published", "archived"]) {
-    expect(await advance(db, await read(draft.id))).toBe(status);
-  }
+  await db.update(materials).set({ personalInsight: "试写笔记" }).where(eq(materials.id, source.id));
+  expect(await advance(db, await read(draft.id))).toBe("archived");
   db.$client.close();
   db = await openDatabase(join(folder, "test.sqlite"));
   const restored = await read(draft.id);
@@ -138,4 +135,12 @@ it("places a saved source between text at the caret without duplicating or losin
   expect(await applyHighlights(db, favorite.id, target)).toBeNull();
   const retry = await applyHighlights(db, favorite.id, { ...target, revision: result!.revision! });
   expect(retry?.revision).toBe(result?.revision);
+});
+
+it("retains selected original text in both the library and the writing workspace", async () => {
+  const draft = await manuscript("同步原文");
+  await applyHighlights(db, [{ ...notes[0], excerpt: "收藏原文" }]);
+  await applyHighlights(db, [{ ...notes[1], excerpt: "引用原文" }], { ...draft, section: "" });
+  expect(await favorites(db)).toMatchObject([{ excerpt: "收藏原文" }]);
+  expect(await citations(db, draft.id)).toMatchObject([{ excerpt: "引用原文" }]);
 });

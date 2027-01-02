@@ -20,7 +20,7 @@ export default function NewTopic() {
         <h2>自定义选题</h2>
         <label>想探讨什么？<input autoFocus required name="title" maxLength={150}
           value={title} onChange={e => setTitle(e.target.value)} placeholder="例如，为什么休息时也会有负罪感？"/></label>
-        <small>已有同名草稿时将继续编辑。</small>
+        <small>已有同名未归档稿件时将继续编辑。</small>
         {error && <p role="alert">{error}</p>}
         <div className="buttons">
           <button type="button" onClick={() => dialog.current?.close()}>取消</button>

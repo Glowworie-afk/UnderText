@@ -1,4 +1,3 @@
-.discovery h1 { border: 0; margin: 14px 0 4px; padding: 0; }
 .discovery .buttons input { width: min(180px, 42vw); padding: 7px 10px; font-size: 14px; }
 .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 0 22px; margin-top: 24px; border-bottom: 1px solid var(--edge); }
 .filters button { padding: 12px 0; border: 0; border-radius: 0; color: var(--muted); }
@@ -32,3 +31,31 @@
 .preview p { border-left: 2px solid #c9ae92; padding-left: 14px; margin: 0; white-space: pre-line; }
 .preview .row { margin-top: 14px; }
 .preview a { color: inherit; display: flex; gap: 6px; align-items: center; text-decoration: none; }
+
+.clear-filter { margin-left: 8px; color: #24584e; }
+.notice summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+@media (max-width: 720px) {
+  body:has(.discovery) aside { display: grid; grid-template-columns: 1fr auto; padding: 6px 10px 0; }
+  body:has(.discovery) .brand { padding: 0; font-size: 17px; }
+  body:has(.discovery) .new { margin: 0; min-height: 44px; }
+  body:has(.discovery) nav { grid-column: 1 / -1; }
+  body:has(.discovery) nav a { padding: 10px 7px; margin: 0; }
+  main:has(.discovery) header:has(.ready) { display: none; }
+  .content:has(.discovery) { padding: 8px 12px; }
+  .discovery .buttons { display: grid; grid-template-columns: auto minmax(0,1fr) 44px; width: 100%; margin: 0; gap: 5px; }
+  .discovery .buttons input { width: 100%; min-width: 0; font-size: 16px; }
+  .discovery button, .discovery input, .filters select { min-height: 44px; min-width: 44px; justify-content: center; }
+  .discovery .filters { gap: 5px; margin: 0; font-size: 13px; }
+  .filters button { font-size: 13px; gap: 3px; }
+  .filters select { padding: 3px; }
+  .discovery .notice { margin: 4px 0 8px; }
+  .group > summary { padding: 6px 9px; }
+  .group > summary small:last-child { margin-left: 6px; }
+}
+@media (min-width: 721px) and (max-width: 1024px) {
+  .discovery button, .discovery input, .filters select { min-width: 44px; min-height: 44px; justify-content: center; }
+  .discovery .filters { margin-top: 8px; gap: 10px; }
+  .discovery .notice { margin: 6px 0; }
+  .discovery .buttons { margin-top: 4px; }
+}
+.discovery > .row > .buttons { margin-top: 0; }

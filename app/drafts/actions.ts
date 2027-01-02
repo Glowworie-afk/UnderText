@@ -10,8 +10,7 @@ export async function begin(form: FormData) {
   } catch {
     return "无法创建选题，请检查标题和本地数据库后重试。";
   }
-  if (row.status !== "draft") return row.status === "editing"
-    ? "这篇文章已保存，请从最近编辑打开。" : "这篇文章已归档，请前往归档。";
+  if (row.status === "archived") return "这篇文章已归档，请前往归档。";
   return { id: row.id };
 }
 
